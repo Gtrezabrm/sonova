@@ -1,0 +1,23 @@
+*.iml
+.gradle/
+.kotlin/
+local.properties
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+keystore.properties
+.idea/
+.DS_Store
+# Fetched by scripts/fetch-assets.sh, not stored in git
+app/src/main/res/font/*.ttf
+gradle/wrapper/gradle-wrapper.jar
+
+# Fetched by scripts/fetch-assets.sh, not stored in git
+app/src/main/res/raw/ytdlp

@@ -1,0 +1,22 @@
+Sonova
+Copyright (c) 2026 Mehdi Rajabi
+
+This is an unofficial Android port of Unstream. The original project, its idea
+and its desktop and web implementation are the work of Amirali Beigi:
+https://github.com/amiralibg/unstream
+The original MIT copyright notice is preserved in the LICENSE file.
+
+Third party components used by this app:
+
+- youtubedl-android (https://github.com/yausername/youtubedl-android), GPL-3.0.
+  Bundles yt-dlp, Python and ffmpeg builds for Android.
+- yt-dlp (https://github.com/yt-dlp/yt-dlp), Unlicense.
+- ffmpeg (https://ffmpeg.org), LGPL/GPL depending on build configuration.
+- AndroidX Media3 (https://github.com/androidx/media), Apache License 2.0.
+- Jetpack Compose and AndroidX libraries, Apache License 2.0.
+- Vazirmatn font (https://github.com/rastikerdar/vazirmatn) by Saber
+  Rastikerdar, SIL Open Font License 1.1.
+
+Catalog metadata comes from the public Deezer API, the iTunes Search API,
+SoundCloud, Spotify embed pages and LRCLIB. Those services and their catalogs
+belong to their respective owners.

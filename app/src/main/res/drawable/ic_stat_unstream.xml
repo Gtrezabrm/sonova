@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Sonova waveform planet silhouette for notifications. -->
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+        android:pathData="M12,4.5 a7.5,7.5 0 1 0 0.01,0 z
+            M8.2,10.2 h1.3 v3.6 H8.2 z M10.7,8.8 h1.3 v6.4 h-1.3 z
+            M13.2,9.6 h1.3 v4.8 h-1.3 z M15.7,10.8 h1.3 v2.4 h-1.3 z"/>
+    <path android:strokeColor="@android:color/white" android:strokeWidth="1.5"
+        android:fillColor="#00000000" android:strokeLineCap="round"
+        android:pathData="M2.8,15.8 C6,18.6 18,18.6 21.2,10.8"/>
+    <path android:fillColor="@android:color/white"
+        android:pathData="M5.5,2.8 L6.1,4.9 L8.2,5.5 L6.1,6.1 L5.5,8.2 L4.9,6.1 L2.8,5.5 L4.9,4.9 Z"/>
+</vector>

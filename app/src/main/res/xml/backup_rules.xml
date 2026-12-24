@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="unstream.db" />
+    <exclude domain="database" path="unstream.db-journal" />
+    <exclude domain="database" path="unstream.db-wal" />
+    <exclude domain="database" path="unstream.db-shm" />
+    <exclude domain="sharedpref" path="soundcloud.xml" />
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>
