@@ -2,6 +2,10 @@ package app.unstream.android.data
 
 import android.content.Context
 import app.unstream.android.download.DownloadManagerImpl
+import app.unstream.android.recognition.RecognitionService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -27,7 +31,16 @@ object AppGraph {
 
     val http: HttpClient by lazy { HttpClient() }
 
+    /** One process-wide scope for small fire-and-forget writes. */
+    val appScope: CoroutineScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+
     val ytDlp: YtDlpEngine by lazy { YtDlpEngine(ctx()) }
+
+    val radio: RadioBrowserClient by lazy { RadioBrowserClient(http) }
+
+    val icy: IcyMetadataReader by lazy { IcyMetadataReader(http) }
+
+    private val recognitionImpl: RecognitionService by lazy { RecognitionService(ctx(), http) }
 
     private val catalogImpl: CatalogRepositoryImpl by lazy {
         CatalogRepositoryImpl(ctx(), http, ytDlp).apply {
@@ -37,10 +50,7 @@ object AppGraph {
             storedLyrics = { track -> libraryImpl.loadLyrics(track) }
             onLyricsFound = { track, lyrics ->
                 if (track.isLocal) {
-                    kotlinx.coroutines.CoroutineScope(
-                        kotlinx.coroutines.SupervisorJob() +
-                            kotlinx.coroutines.Dispatchers.IO,
-                    ).launch { runCatching { libraryImpl.storeLyrics(track.id, lyrics) } }
+                    appScope.launch { runCatching { libraryImpl.storeLyrics(track.id, lyrics) } }
                 }
             }
         }
@@ -57,4 +67,5 @@ object AppGraph {
     fun library(context: Context): LibraryRepositoryImpl { init(context); return libraryImpl }
     fun downloads(context: Context): DownloadManagerImpl { init(context); return downloadsImpl }
     fun stats(context: Context): TrackStats { init(context); return statsImpl }
+    fun recognition(context: Context): RecognitionService { init(context); return recognitionImpl }
 }

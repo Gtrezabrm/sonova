@@ -16,6 +16,12 @@ Third party components used by this app:
 - Jetpack Compose and AndroidX libraries, Apache License 2.0.
 - Vazirmatn font (https://github.com/rastikerdar/vazirmatn) by Saber
   Rastikerdar, SIL Open Font License 1.1.
+- Music recognition (src/.../recognition): clean-room Kotlin port of the
+  Shazam DejaVu signature algorithm and discovery client from the open-source
+  Metrolist, Flow and Echo Music projects (GPL-3.0), which in turn port the
+  SongRec algorithm by marin-m (https://github.com/marin-m/SongRec, GPL-3.0).
+  This module is distributed under GPL-3.0; the full license text is in
+  licenses/GPL-3.0.txt and the corresponding source is this repository.
 
 Catalog metadata comes from the public Deezer API, the iTunes Search API,
 SoundCloud, Spotify embed pages and LRCLIB. Those services and their catalogs

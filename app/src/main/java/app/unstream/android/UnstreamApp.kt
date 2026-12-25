@@ -9,6 +9,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import app.unstream.android.data.AppGraph
 import app.unstream.android.data.CrashLog
+import app.unstream.android.player.AudioEffects
 
 class UnstreamApp : Application(), ImageLoaderFactory {
 
@@ -16,6 +17,9 @@ class UnstreamApp : Application(), ImageLoaderFactory {
         super.onCreate()
         CrashLog.install(this)
         AppGraph.init(this)
+        // Load saved equalizer and loudness choices before playback starts
+        // so Settings can show and edit them even with nothing playing.
+        AudioEffects.init(this)
         // Pre-warm yt-dlp after first frame so first play does not pay
         // the one-time Python unpack. Delayed so launch stays fast.
         android.os.Handler(mainLooper).postDelayed({

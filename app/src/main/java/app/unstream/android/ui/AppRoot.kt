@@ -106,6 +106,8 @@ import kotlinx.coroutines.launch
 fun AppRoot(
     sharedInput: String?,
     onSharedConsumed: () -> Unit,
+    shortcut: String? = null,
+    onShortcutConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settingsStore = remember(context) { AppGraph.settings(context) }
@@ -151,6 +153,8 @@ fun AppRoot(
                 settings = settings,
                 sharedInput = sharedInput,
                 onSharedConsumed = onSharedConsumed,
+                shortcut = shortcut,
+                onShortcutConsumed = onShortcutConsumed,
             )
         }
     }
@@ -162,6 +166,8 @@ private fun AppContent(
     settings: AppSettings,
     sharedInput: String?,
     onSharedConsumed: () -> Unit,
+    shortcut: String?,
+    onShortcutConsumed: () -> Unit,
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -202,6 +208,9 @@ private fun AppContent(
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var showRecognition by rememberSaveable { mutableStateOf(false) }
+    var showRadio by rememberSaveable { mutableStateOf(false) }
+    var recognitionSearch by remember { mutableStateOf<String?>(null) }
     val collectionStack = remember { mutableStateListOf<CollectionInfo>() }
     val collectionLoadingIds = remember { mutableStateListOf<String>() }
     val collectionFailedIds = remember { mutableStateListOf<String>() }
@@ -309,6 +318,31 @@ private fun AppContent(
         }
     }
 
+    // Launcher shortcuts (long-press the app icon): jump straight to
+    // recognition, radio or the search field.
+    LaunchedEffect(shortcut) {
+        val action = shortcut ?: return@LaunchedEffect
+        onShortcutConsumed()
+        tab = 0
+        collectionStack.clear()
+        showPlayer = false
+        when (action) {
+            "recognize" -> {
+                showRadio = false
+                showRecognition = true
+            }
+            "radio" -> {
+                showRecognition = false
+                showRadio = true
+            }
+            "search" -> {
+                showRecognition = false
+                showRadio = false
+                recognitionSearch = ""
+            }
+        }
+    }
+
     val actions = remember(controller, s, settings.offlineMode) {
         UiActions(
             play = { tracks, index -> if (tracks.isNotEmpty()) controller.play(tracks, index) },
@@ -333,11 +367,14 @@ private fun AppContent(
     }
 
     BackHandler(
-        enabled = showPlayer || collectionStack.isNotEmpty() || tab != 0 ||
+        enabled = showPlayer || showRecognition || showRadio ||
+            collectionStack.isNotEmpty() || tab != 0 ||
             homeState is SearchUiState.Results || homeState is SearchUiState.Failed,
     ) {
         when {
             showPlayer -> showPlayer = false
+            showRecognition -> showRecognition = false
+            showRadio -> showRadio = false
             collectionStack.isNotEmpty() -> collectionStack.removeAt(collectionStack.lastIndex)
             tab != 0 -> tab = 0
             else -> homeViewModel.resetToIdle()
@@ -350,7 +387,8 @@ private fun AppContent(
     }
 
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val miniVisible = currentTrackId != null && !showPlayer && !imeVisible
+    val overlayVisible = showPlayer || showRecognition || showRadio
+    val miniVisible = currentTrackId != null && !overlayVisible && !imeVisible
 
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
@@ -376,6 +414,10 @@ private fun AppContent(
                         isPlaying = isPlaying,
                         sharedInput = sharedInput,
                         onSharedConsumed = onSharedConsumed,
+                        onOpenRecognition = { showRecognition = true },
+                        onOpenRadio = { showRadio = true },
+                        recognitionSearch = recognitionSearch,
+                        onRecognitionSearchConsumed = { recognitionSearch = null },
                     )
                     tab == 1 -> {
                         val libraryViewModel: LibraryViewModel = viewModel()
@@ -398,6 +440,10 @@ private fun AppContent(
                         SettingsScreen(
                             viewModel = settingsViewModel,
                             onToast = { toast(it) },
+                            onReplayOnboarding = {
+                                prefs.edit().putBoolean("onboarding_done", false).apply()
+                                showOnboarding = true
+                            },
                         )
                     }
                 }
@@ -438,6 +484,55 @@ private fun AppContent(
                     onClose = { showPlayer = false },
                     onDownload = { track -> downloadTracks = listOf(track) },
                     onToast = { toast(it) },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showRecognition,
+            enter = slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(),
+        ) {
+            Surface(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                RecognitionScreen(
+                    onClose = { showRecognition = false },
+                    onPlay = { ready ->
+                        showRecognition = false
+                        tab = 0
+                        collectionStack.clear()
+                        if (ready.tracks.isNotEmpty()) {
+                            controller.play(ready.tracks, 0)
+                            showPlayer = true
+                        }
+                    },
+                    onSearch = { query ->
+                        showRecognition = false
+                        tab = 0
+                        collectionStack.clear()
+                        recognitionSearch = query
+                    },
+                    onToast = { message -> toast(message) },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showRadio,
+            enter = slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(),
+        ) {
+            Surface(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                RadioScreen(
+                    actions = actions,
+                    currentTrackId = currentTrackId,
+                    isPlaying = isPlaying,
+                    onClose = { showRadio = false },
                 )
             }
         }

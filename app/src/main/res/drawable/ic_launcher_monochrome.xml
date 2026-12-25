@@ -1,21 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Sonova monochrome: waveform planet with orbit ring. -->
-    <group android:pivotX="54" android:pivotY="54" android:rotation="-16">
-        <path android:pathData="M17,54 a37,11.5 0 1 0 74,0 a37,11.5 0 1 0 -74,0"
-            android:strokeColor="#000000" android:strokeWidth="3" android:fillColor="#00000000"/>
-    </group>
-    <path android:fillColor="#000000" android:fillType="evenOdd"
-        android:pathData="M54,24 a30,30 0 1 0 0.01,0 z
-            M34.2,50 h3.6 v8 h-3.6 z M40.2,45 h3.6 v18 h-3.6 z
-            M46.2,41 h3.6 v26 h-3.6 z M52.2,47 h3.6 v14 h-3.6 z
-            M58.2,43 h3.6 v22 h-3.6 z M64.2,48 h3.6 v12 h-3.6 z
-            M70.2,51 h3.6 v6 h-3.6 z"/>
-    <group android:pivotX="54" android:pivotY="54" android:rotation="-16">
-        <path android:pathData="M17,54 a37,11.5 0 0 0 74,0"
-            android:strokeColor="#000000" android:strokeWidth="3" android:fillColor="#00000000" android:strokeLineCap="round"/>
-    </group>
-    <path android:fillColor="#000000"
-        android:pathData="M26,18 L27.6,24.4 L34,26 L27.6,27.6 L26,34 L24.4,27.6 L18,26 L24.4,24.4 Z"/>
+    <!-- Themed icon: glass lens ring holding the five-bar waveform. -->
+    <path android:pathData="M54,54 m-28,0 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:fillColor="#00000000"/>
+    <path android:pathData="M42,49.5 L42,58.5 M48,44.5 L48,63.5 M54,40 L54,68 M60,46.5 L60,61.5 M66,43.5 L66,64.5"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="4.2" android:strokeLineCap="round"/>
 </vector>

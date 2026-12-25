@@ -352,13 +352,19 @@ class YtDlpEngine(context: Context) {
         }
     }
 
-    private fun baseRequest(target: String): YoutubeDLRequest =
-        YoutubeDLRequest(target).apply {
+    private fun baseRequest(target: String): YoutubeDLRequest {
+        val safe = target.trim()
+        // A target starting with "-" would be parsed as a yt-dlp option.
+        if (safe.isEmpty() || safe.startsWith("-")) {
+            throw ProviderException("other: that link is not a valid input")
+        }
+        return YoutubeDLRequest(safe).apply {
             addSolverOptions()
             addOption("--no-warnings")
             addOption("--socket-timeout", "15")
             addOption("--retries", "2")
         }
+    }
 
     /**
      * Flat search, for example prefix "ytsearch12" or "scsearch5".
@@ -395,7 +401,11 @@ class YtDlpEngine(context: Context) {
 
     /** Flat playlist or single video resolve via --dump-single-json. */
     suspend fun resolve(url: String): YtCollection {
-        val request = baseRequest(url).apply {
+        val target = url.trim()
+        if (!target.startsWith("https://") && !target.startsWith("http://")) {
+            throw ProviderException("other: that link is not a web address")
+        }
+        val request = baseRequest(target).apply {
             addOption("--flat-playlist")
             addOption("--dump-single-json")
             addOption("--skip-download")

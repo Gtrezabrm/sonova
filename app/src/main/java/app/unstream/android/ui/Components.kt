@@ -5,8 +5,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,17 +24,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
@@ -41,9 +44,10 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,25 +58,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -81,14 +85,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.unstream.android.R
 import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.Playlist
 import app.unstream.android.core.Quality
 import app.unstream.android.core.Source
 import app.unstream.android.core.Track
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import app.unstream.android.R
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 
@@ -104,11 +107,14 @@ class UiActions(
     val radio: (Track) -> Unit = {},
 )
 
-/** Premium waveform planet logo, same artwork as launcher and splash. */
+/** Premium waveform orb logo, same artwork as launcher and splash. */
 @Composable
 fun SonovaLogo(size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(size * 0.30f)
     Box(
-        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.28f)),
+        modifier = modifier.size(size)
+            .shadow(size * 0.10f, shape, clip = false)
+            .clip(shape),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -126,7 +132,7 @@ fun SonovaLogo(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Downsampled artwork. size() caps decode to roughly the shown box. */
+/** Downsampled artwork with a deterministic gradient placeholder. */
 @Composable
 fun Artwork(
     url: String?,
@@ -155,6 +161,7 @@ fun Artwork(
         Color(0xFF5C2E0E) to Color(0xFFF2A65A),
         Color(0xFF0B3D3A) to Color(0xFF3EC6B8),
         Color(0xFF3D0B2E) to Color(0xFFE85D9E),
+        Color(0xFF2B2358) to Color(0xFF8B7BFF),
     )
     val (deep, bright) = palette[((seed % palette.size) + palette.size) % palette.size]
     Box(
@@ -164,7 +171,7 @@ fun Artwork(
     ) {
         Icon(
             Icons.Filled.MusicNote, contentDescription = null,
-            tint = Color.White.copy(alpha = 0.85f),
+            tint = Color.White.copy(alpha = 0.88f),
             modifier = Modifier.size(size * 0.42f),
         )
         if (!url.isNullOrBlank()) {
@@ -176,6 +183,24 @@ fun Artwork(
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
         }
+        // Glass gloss: a soft highlight on top and a deeper bottom edge so
+        // covers read as physical tiles instead of flat stickers.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.18f),
+                    ),
+                ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().border(
+                1.dp, Color.White.copy(alpha = 0.10f), shape,
+            ),
+        )
     }
 }
 
@@ -186,6 +211,7 @@ fun sourceColor(source: Source): Color = when (source) {
     Source.SOUNDCLOUD -> Color(0xFFFF5500)
     Source.YOUTUBE -> Color(0xFFFF0033)
     Source.LOCAL -> Color(0xFF8D9682)
+    Source.RADIO -> Color(0xFF00B8A9)
 }
 
 @Composable
@@ -194,10 +220,10 @@ fun SourceBadge(source: Source, modifier: Modifier = Modifier) {
     val dot = sourceColor(source)
     Surface(
         modifier = modifier, shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
@@ -215,17 +241,107 @@ fun SourceBadge(source: Source, modifier: Modifier = Modifier) {
 fun PlayingBars(modifier: Modifier = Modifier, animated: Boolean = true) {
     val color = MaterialTheme.colorScheme.primary
     val transition = rememberInfiniteTransition(label = "playingBars")
-    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf(7, 13, 9).forEachIndexed { index, base ->
+    Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
+        listOf(7, 14, 10, 16).forEachIndexed { index, base ->
             val fraction by transition.animateFloat(
-                initialValue = 0.45f, targetValue = 1f,
+                initialValue = 0.4f, targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    tween(420 + index * 130), RepeatMode.Reverse,
+                    tween(420 + (index % 3) * 130), RepeatMode.Reverse,
                 ),
                 label = "bar$index",
             )
             val height = if (animated) (base * fraction).dp else base.dp
-            Box(Modifier.width(3.dp).height(height).clip(RoundedCornerShape(2.dp)).background(color))
+            Box(
+                Modifier.width(3.dp).height(height).clip(RoundedCornerShape(2.dp))
+                    .background(color),
+            )
+        }
+    }
+}
+
+/** Pulsing red LIVE pill for radio playback. */
+@Composable
+fun LiveBadge(modifier: Modifier = Modifier, label: String = LocalStrings.current.live) {
+    val transition = rememberInfiniteTransition(label = "livePulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "liveDot",
+    )
+    Surface(
+        modifier = modifier, shape = RoundedCornerShape(50),
+        color = Color(0xFFFF3B4E).copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, Color(0xFFFF3B4E).copy(alpha = 0.45f)),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(7.dp).clip(CircleShape)
+                    .background(Color(0xFFFF3B4E).copy(alpha = alpha)),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                label, style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFFF5C6B), fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Vibrant gradient shortcut card used on the home hero. */
+@Composable
+fun DiscoverActionCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    colors: List<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(26.dp)
+    val haptics = LocalHapticFeedback.current
+    Box(
+        modifier = modifier
+            .shadow(10.dp, shape, clip = false)
+            .clip(shape)
+            .background(Brush.linearGradient(colors))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(16.dp),
+    ) {
+        // Decorative light pool in the corner.
+        Box(
+            Modifier.align(Alignment.TopEnd).size(72.dp).clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    ),
+                ),
+        )
+        Column(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                title, style = MaterialTheme.typography.titleMedium,
+                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                subtitle, style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.86f),
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -250,32 +366,46 @@ fun TrackRow(
 ) {
     val s = LocalStrings.current
     val haptics = LocalHapticFeedback.current
-    val container = if (isCurrent) MaterialTheme.colorScheme.primaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerLow
-    val artworkSize = if (compact) 46.dp else 58.dp
-    val artworkCorner = if (compact) 12.dp else 14.dp
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(if (compact) 20.dp else 24.dp)
+    val fill = if (isCurrent) {
+        Brush.horizontalGradient(
+            listOf(
+                scheme.primaryContainer,
+                lerp(scheme.primaryContainer, scheme.secondaryContainer, 0.55f),
+            ),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                scheme.surfaceContainerLow.copy(alpha = 0.94f),
+                scheme.surfaceContainerLow.copy(alpha = 0.78f),
+            ),
+        )
+    }
+    val artworkSize = if (compact) 46.dp else 56.dp
+    val artworkCorner = if (compact) 13.dp else 16.dp
+    Box(
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = if (compact) 0.dp else 16.dp, vertical = 3.dp),
-        shape = RoundedCornerShape(22.dp), color = container,
-        shadowElevation = if (isCurrent) 3.dp else 1.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        ),
+            .padding(horizontal = if (compact) 0.dp else 14.dp, vertical = 4.dp)
+            .shadow(if (isCurrent) 8.dp else 1.dp, shape, clip = false)
+            .clip(shape)
+            .background(fill)
+            .border(
+                1.dp,
+                if (isCurrent) scheme.primary.copy(alpha = 0.55f)
+                else scheme.outlineVariant.copy(alpha = 0.42f),
+                shape,
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick?.let {
+                    { haptics.performHapticFeedback(HapticFeedbackType.LongPress); it() }
+                },
+            )
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 9.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick?.let {
-                        { haptics.performHapticFeedback(HapticFeedbackType.LongPress); it() }
-                    },
-                )
-                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected != null && onSelectChange != null) {
                 Checkbox(checked = selected, onCheckedChange = onSelectChange)
             }
@@ -284,7 +414,7 @@ fun TrackRow(
                 if (isCurrent && isPlaying) {
                     Box(
                         Modifier.size(artworkSize).clip(RoundedCornerShape(artworkCorner))
-                            .background(Color.Black.copy(alpha = 0.45f)),
+                            .background(Color.Black.copy(alpha = 0.52f)),
                         contentAlignment = Alignment.Center,
                     ) { PlayingBars() }
                 }
@@ -293,15 +423,20 @@ fun TrackRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     track.title, style = MaterialTheme.typography.titleSmall,
-                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    s.artistDisplay(track.artists),
+                    if (isCurrent && track.isRadio) {
+                        listOfNotNull(track.album, s.artistDisplay(track.artists))
+                            .firstOrNull { it.isNotBlank() } ?: ""
+                    } else {
+                        s.artistDisplay(track.artists)
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(5.dp))
@@ -313,7 +448,7 @@ fun TrackRow(
                     if (track.durationSec != null && track.durationSec > 0) {
                         Text(
                             s.dur(track.durationSec), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -321,7 +456,7 @@ fun TrackRow(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             s.onDisk, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+                            color = scheme.primary, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -330,41 +465,40 @@ fun TrackRow(
             if (trailing != null) {
                 trailing()
             } else if (!selectionMode) {
-                if (showDownload && onDownload != null && !track.isLocal) {
-                    Surface(
-                        shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.size(44.dp)
+                if (showDownload && onDownload != null && !track.isLocal && !track.isRadio) {
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape)
+                            .background(scheme.surfaceContainerHighest.copy(alpha = 0.85f))
                             .semantics { role = Role.Button }
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onDownload()
                             },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Download, contentDescription = s.download,
-                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Icon(
+                            Icons.Filled.Download, contentDescription = s.download,
+                            tint = scheme.primary, modifier = Modifier.size(19.dp),
+                        )
                     }
                 } else if (showDownload && track.isLocal) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Filled.Check, contentDescription = s.alreadyOnDisk,
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
+                            tint = scheme.primary, modifier = Modifier.size(20.dp),
                         )
                     }
                 }
                 if (onLongClick != null) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape)
+                        Modifier.size(40.dp).clip(CircleShape)
                             .semantics { role = Role.Button }
                             .clickable(onClick = onLongClick),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             Icons.Filled.MoreVert, contentDescription = s.more,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = scheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -381,27 +515,34 @@ fun CollectionCard(
     round: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.width(152.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 2.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        ),
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = modifier.width(156.dp)
+            .shadow(6.dp, shape, clip = false)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(scheme.surfaceContainerHigh, scheme.surfaceContainerLow),
+                ),
+            )
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.42f), shape)
+            .clickable(onClick = onClick)
+            .padding(11.dp),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Artwork(info.artworkUrl, 124.dp, corner = 18.dp, round = round)
+        Column {
+            Artwork(info.artworkUrl, 134.dp, corner = 20.dp, round = round)
             Spacer(Modifier.height(10.dp))
             Text(
                 info.title, style = MaterialTheme.typography.titleSmall,
-                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                minLines = 1, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             val s = LocalStrings.current
             Text(
                 s.subtitleDisplay(info.subtitle, info.kind, info.source),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
                 minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))
@@ -418,27 +559,34 @@ fun CollectionRow(
     onClick: () -> Unit,
 ) {
     val s = LocalStrings.current
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    Box(
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .heightIn(min = 72.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .heightIn(min = 76.dp)
+            .shadow(2.dp, shape, clip = false)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        scheme.surfaceContainerLow.copy(alpha = 0.95f),
+                        scheme.surfaceContainerLow.copy(alpha = 0.8f),
+                    ),
+                ),
+            )
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.42f), shape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Artwork(
-                info.artworkUrl, 54.dp, corner = 14.dp,
+                info.artworkUrl, 56.dp, corner = 16.dp,
                 round = info.kind == CollectionInfo.Kind.ARTIST,
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -450,7 +598,7 @@ fun CollectionRow(
                         Spacer(Modifier.width(5.dp))
                         Icon(
                             Icons.Filled.Check, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = scheme.primary,
                             modifier = Modifier.size(15.dp),
                         )
                     }
@@ -460,7 +608,7 @@ fun CollectionRow(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         subtitle, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -474,22 +622,36 @@ fun CollectionRow(
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = null) {
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
+            Modifier.width(5.dp).height(22.dp).clip(RoundedCornerShape(3.dp))
+                .background(
+                    Brush.verticalGradient(listOf(scheme.primary, scheme.tertiary)),
+                ),
         )
-        Spacer(Modifier.width(9.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title, style = MaterialTheme.typography.titleLarge,
+            color = scheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         if (count != null) {
             Spacer(Modifier.width(8.dp))
-            Text(
-                s.n(count), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = scheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            ) {
+                Text(
+                    s.n(count), style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -503,23 +665,39 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 44.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(112.dp).clip(RoundedCornerShape(38.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                Modifier.size(132.dp).clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                scheme.primary.copy(alpha = 0.22f),
+                                scheme.tertiary.copy(alpha = 0.08f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
             )
-            SonovaLogo(92.dp)
             Box(
-                Modifier.align(Alignment.BottomEnd).size(34.dp)
+                Modifier.size(102.dp).clip(RoundedCornerShape(34.dp))
+                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.85f))
+                    .border(
+                        1.dp, scheme.primary.copy(alpha = 0.25f), RoundedCornerShape(34.dp),
+                    ),
+            )
+            SonovaLogo(88.dp)
+            Box(
+                Modifier.align(Alignment.BottomEnd).offsetInBox(0.dp, 0.dp).size(36.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary))),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(18.dp))
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -530,13 +708,13 @@ fun EmptyState(
         Spacer(Modifier.height(8.dp))
         Text(
             hint, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = onAction, shape = RoundedCornerShape(16.dp),
+                onClick = onAction, shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(actionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -544,6 +722,9 @@ fun EmptyState(
         }
     }
 }
+
+/** Tiny layout helper so the badge sits at the orb's bottom corner. */
+private fun Modifier.offsetInBox(x: Dp, y: Dp): Modifier = this.offset(x = x, y = y)
 
 @Composable
 fun ErrorState(message: String, hint: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
@@ -554,33 +735,43 @@ fun ErrorState(message: String, hint: String, onRetry: () -> Unit, modifier: Mod
 /** Static skeleton: one shared alpha pulse, only while loading. */
 @Composable
 fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
     val transition = rememberInfiniteTransition(label = "skeleton")
     val alpha by transition.animateFloat(
-        initialValue = 0.45f, targetValue = 0.9f,
+        initialValue = 0.4f, targetValue = 0.85f,
         animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "skeletonAlpha",
     )
-    Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(count) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha },
+            Box(
+                Modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                scheme.surfaceContainerLow,
+                                scheme.surfaceContainerHigh,
+                                scheme.surfaceContainerLow,
+                            ),
+                        ),
+                    )
+                    .graphicsLayer { this.alpha = alpha }
+                    .padding(10.dp),
             ) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(54.dp).clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
+                            .background(scheme.surfaceContainerHighest),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Box(
                             Modifier.width(150.dp).height(13.dp).clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                .background(scheme.surfaceContainerHighest),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
                         Box(
                             Modifier.width(95.dp).height(11.dp).clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                .background(scheme.surfaceContainerHighest),
                         )
                     }
                 }
@@ -597,30 +788,43 @@ fun PrimaryActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = modifier.heightIn(min = 52.dp).clickable(enabled = enabled) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
-        },
-        shape = RoundedCornerShape(18.dp),
-        color = if (enabled) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier.heightIn(min = 54.dp)
+            .shadow(if (enabled) 8.dp else 0.dp, shape, clip = false)
+            .clip(shape)
+            .background(
+                if (enabled) {
+                    Brush.linearGradient(
+                        listOf(scheme.primary, lerp(scheme.primary, scheme.secondary, 0.45f)),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHighest),
+                    )
+                },
+            )
+            .clickable(enabled = enabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
                 icon, contentDescription = null, modifier = Modifier.size(21.dp),
-                tint = if (enabled) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(9.dp))
             Text(
                 label, style = MaterialTheme.typography.labelLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -635,28 +839,37 @@ fun TonalActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.heightIn(min = 52.dp).clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier.heightIn(min = 54.dp)
+            .shadow(if (enabled) 2.dp else 0.dp, shape, clip = false)
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.94f))
+            .border(
+                1.dp,
+                scheme.outlineVariant.copy(alpha = 0.5f),
+                shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
                 icon, contentDescription = null, modifier = Modifier.size(20.dp),
-                tint = if (enabled) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                tint = if (enabled) scheme.primary
+                else scheme.onSurfaceVariant.copy(alpha = 0.55f),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                color = if (enabled) scheme.onSurface
+                else scheme.onSurfaceVariant.copy(alpha = 0.55f),
             )
         }
     }
@@ -665,23 +878,31 @@ fun TonalActionButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = scheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     ) {
         Column(
-            Modifier.heightIn(max = 640.dp)
+            Modifier.heightIn(max = 660.dp)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding().imePadding()
-                .padding(horizontal = 20.dp).padding(bottom = 20.dp),
+                .padding(horizontal = 20.dp).padding(bottom = 22.dp),
         ) {
-            Text(
-                title, style = MaterialTheme.typography.titleLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.width(5.dp).height(22.dp).clip(RoundedCornerShape(3.dp))
+                        .background(Brush.verticalGradient(listOf(scheme.primary, scheme.tertiary))),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             content()
         }
     }
@@ -696,40 +917,68 @@ fun SheetRow(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 54.dp)
+            .shadow(if (selected) 3.dp else 0.dp, shape, clip = false)
+            .clip(shape)
+            .background(
+                if (selected) scheme.primaryContainer.copy(alpha = 0.92f)
+                else scheme.surfaceContainerHigh.copy(alpha = 0.9f),
+            )
+            .border(
+                1.dp,
+                if (selected) scheme.primary.copy(alpha = 0.5f)
+                else scheme.outlineVariant.copy(alpha = 0.35f),
+                shape,
+            )
             .semantics { role = Role.Button }
             .clickable(onClick = onClick),
-        shape = if (selected) RoundedCornerShape(16.dp) else RoundedCornerShape(16.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                icon, contentDescription = null, modifier = Modifier.size(21.dp),
-                tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(14.dp))
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(
+                    if (danger) scheme.errorContainer
+                    else if (selected) scheme.primary.copy(alpha = 0.22f)
+                    else scheme.primaryContainer.copy(alpha = 0.7f),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon, contentDescription = null, modifier = Modifier.size(19.dp),
+                    tint = if (danger) scheme.error else scheme.primary,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     label, style = MaterialTheme.typography.titleSmall,
-                    color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    color = if (danger) scheme.error else scheme.onSurface,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         subtitle, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (selected) {
-                Icon(
-                    Icons.Filled.Check, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape).background(scheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check, contentDescription = null,
+                        tint = scheme.onPrimary, modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
     }
@@ -743,11 +992,12 @@ fun QualitySheet(
     onPick: (Quality) -> Unit,
 ) {
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
     val totalSec = remember(tracks) { tracks.sumOf { it.durationSec ?: 0 } }
     val onDisk = remember(tracks) { tracks.count { it.isLocal } }
     SheetScaffold(title = s.pickQuality, onDismiss = onDismiss) {
         if (tracks.size > 1) {
-            Text(s.trackCount(tracks.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(s.trackCount(tracks.size), color = scheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
         }
         if (onDisk > 0) {
@@ -755,19 +1005,31 @@ fun QualitySheet(
                 if (onDisk == tracks.size) s.alreadyOnDisk
                 else "${s.trackCount(onDisk)} · ${s.alreadyOnDisk}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = scheme.primary,
             )
             Spacer(Modifier.height(10.dp))
         }
         Quality.entries.forEach { quality ->
             val isDefault = quality == defaultQuality
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onPick(quality) },
-                shape = RoundedCornerShape(20.dp),
-                color = if (isDefault) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
+            val shape = RoundedCornerShape(22.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .shadow(if (isDefault) 4.dp else 0.dp, shape, clip = false)
+                    .clip(shape)
+                    .background(
+                        if (isDefault) scheme.primaryContainer.copy(alpha = 0.9f)
+                        else scheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                    )
+                    .border(
+                        1.dp,
+                        if (isDefault) scheme.primary.copy(alpha = 0.45f)
+                        else scheme.outlineVariant.copy(alpha = 0.35f),
+                        shape,
+                    )
+                    .clickable { onPick(quality) }
+                    .padding(16.dp),
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.qualityLabel(quality), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(3.dp))
@@ -777,17 +1039,17 @@ fun QualitySheet(
                                 s.sizeEstimate(totalSec, quality),
                             ).joinToString(" "),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                         )
                         if (isDefault) {
                             Text(
                                 s.defaultMark, style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = scheme.primary,
                             )
                         }
                     }
                     if (isDefault) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.primary)
                     }
                 }
             }
@@ -807,36 +1069,43 @@ fun TrackMenuSheet(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     SheetScaffold(title = track.title, onDismiss = onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Artwork(track.artworkUrl, 56.dp, corner = 16.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    s.artistDisplay(track.artists),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOfNotNull(
-                    track.album?.takeIf { it.isNotBlank() },
-                    track.releaseDate?.take(4)?.takeIf { it.length == 4 },
-                    track.durationSec?.takeIf { it > 0 }?.let { s.dur(it) },
-                ).joinToString(" · ")
-                if (meta.isNotEmpty()) {
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(scheme.surfaceContainerHigh.copy(alpha = 0.85f))
+                .padding(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(track.artworkUrl, 62.dp, corner = 18.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        meta, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        s.artistDisplay(track.artists),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
+                    val meta = listOfNotNull(
+                        track.album?.takeIf { it.isNotBlank() },
+                        track.releaseDate?.take(4)?.takeIf { it.length == 4 },
+                        track.durationSec?.takeIf { it > 0 }?.let { s.dur(it) },
+                    ).joinToString(" · ")
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta, style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SourceBadge(track.source)
                 }
-                Spacer(Modifier.height(6.dp))
-                SourceBadge(track.source)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         if (track.isLocal) {
             SheetRow(Icons.Filled.Check, s.alreadyOnDisk) { onDismiss() }
-        } else {
+        } else if (!track.isRadio) {
             SheetRow(Icons.Filled.Download, s.download) { onDownload() }
         }
         val statsStore = remember(context) {
@@ -851,10 +1120,12 @@ fun TrackMenuSheet(
             statsStore.toggleFavorite(track)
             onDismiss()
         }
-        SheetRow(Icons.Filled.PlaylistAdd, s.addToPlaylist) { onAddToPlaylist() }
-        SheetRow(Icons.Filled.PlayArrow, s.playNext) { onPlayNext() }
-        SheetRow(Icons.Filled.QueueMusic, s.addToQueue) { onAddToQueue() }
-        SheetRow(Icons.Filled.PlayArrow, s.startRadio) { onRadio() }
+        if (!track.isRadio) {
+            SheetRow(Icons.Filled.PlaylistAdd, s.addToPlaylist) { onAddToPlaylist() }
+            SheetRow(Icons.Filled.PlayArrow, s.playNext) { onPlayNext() }
+            SheetRow(Icons.Filled.QueueMusic, s.addToQueue) { onAddToQueue() }
+            SheetRow(Icons.Filled.PlayArrow, s.startRadio) { onRadio() }
+        }
         SheetRow(Icons.Filled.Share, s.share) {
             val text = track.sourceUrl?.takeIf { it.isNotBlank() }
                 ?: "${s.artistDisplay(track.artists)} - ${track.title}"
@@ -904,19 +1175,22 @@ fun AddToPlaylistSheet(
 /** Soft accent wash for headers. Static gradient, no blur. */
 @Composable
 fun headerBrush(): Brush {
-    val primary = MaterialTheme.colorScheme.primary
-    val background = MaterialTheme.colorScheme.background
-    val secondary = MaterialTheme.colorScheme.secondary
-    // Dark headers get a calmer wash so the lime never turns neon
-    // behind titles; light headers keep the richer tint.
+    val scheme = MaterialTheme.colorScheme
+    val primary = scheme.primary
+    val secondary = scheme.secondary
+    val tertiary = scheme.tertiary
+    val background = scheme.background
     val dark = background.luminance() < 0.5f
-    return remember(primary, secondary, background) {
+    return remember(primary, secondary, tertiary, background) {
         Brush.linearGradient(
-            listOf(
-                primary.copy(alpha = if (dark) 0.18f else 0.34f),
-                secondary.copy(alpha = if (dark) 0.08f else 0.16f),
-                background,
+            colorStops = arrayOf(
+                0.0f to lerp(background, primary, if (dark) 0.26f else 0.20f),
+                0.45f to lerp(background, tertiary, if (dark) 0.10f else 0.08f),
+                0.85f to lerp(background, secondary, if (dark) 0.06f else 0.06f),
+                1.0f to background,
             ),
+            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+            end = androidx.compose.ui.geometry.Offset(920f, 1280f),
         )
     }
 }

@@ -101,10 +101,18 @@ class DownloadManagerImpl(
     init {
         restoreInterruptedJobs()
         scope.launch {
-            // Temp folders from a killed process are dead weight.
+            // Temp folders from a killed process are dead weight. Skip
+            // folders belonging to jobs that are already active: cleanup
+            // runs asynchronously and a fast enqueue may have created its
+            // folder before this coroutine is scheduled.
             runCatching {
-                File(appContext.cacheDir, "downloads").listFiles()
-                    ?.forEach { it.deleteRecursively() }
+                val active = _jobs.value
+                    .filter { it.state in activeStates || it.state == DownloadState.PAUSED }
+                    .mapTo(HashSet()) { it.id }
+                File(appContext.cacheDir, "downloads").listFiles()?.forEach { dir ->
+                    val owner = dir.name.substringBeforeLast('-')
+                    if (owner !in active) dir.deleteRecursively()
+                }
             }
         }
     }
@@ -123,14 +131,15 @@ class DownloadManagerImpl(
                 val obj = array.optJSONObject(i) ?: return@mapNotNull null
                 val track = trackFromJson(obj.optJSONObject("track") ?: return@mapNotNull null)
                     ?: return@mapNotNull null
+                val wasPaused = obj.optString("state") == DownloadState.PAUSED.name
                 DownloadJob(
                     id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                     track = track,
                     quality = runCatching {
                         Quality.valueOf(obj.optString("quality"))
                     }.getOrDefault(Quality.K192),
-                    state = DownloadState.FAILED,
-                    error = "interrupted: download was interrupted",
+                    state = if (wasPaused) DownloadState.PAUSED else DownloadState.FAILED,
+                    error = if (wasPaused) null else "interrupted: download was interrupted",
                 )
             }
         }.getOrDefault(emptyList())
@@ -150,21 +159,24 @@ class DownloadManagerImpl(
                 }
                 stems[job.id] = stem
             }
-            // Consumed: restored jobs are failed now, not active, so the
-            // persisted list must not resurrect them on the next launch.
+            // Consumed: interrupted jobs are failed now, paused ones stay
+            // paused; persist the normalized set for the next launch.
             persistActiveJobs()
         }
     }
 
-    /** Persist active jobs only, on structural changes, never per tick. */
+    /** Persist active and paused jobs, on structural changes, never per tick. */
     private fun persistActiveJobs() {
-        val active = _jobs.value.filter { it.state in activeStates }
+        val active = _jobs.value.filter {
+            it.state in activeStates || it.state == DownloadState.PAUSED
+        }
         val array = org.json.JSONArray()
         for (job in active) {
             array.put(
                 org.json.JSONObject()
                     .put("id", job.id)
                     .put("quality", job.quality.name)
+                    .put("state", job.state.name)
                     .put("track", trackToJson(job.track)),
             )
         }
@@ -175,7 +187,8 @@ class DownloadManagerImpl(
     override fun enqueue(track: Track, quality: Quality) {
         synchronized(lifecycleLock) {
             val alreadyActive = _jobs.value.any {
-                it.track.id == track.id && it.quality == quality && it.state in activeStates
+                it.track.id == track.id && it.quality == quality &&
+                    (it.state in activeStates || it.state == DownloadState.PAUSED)
             }
             if (alreadyActive) return
             val jobId = UUID.randomUUID().toString()
@@ -196,10 +209,10 @@ class DownloadManagerImpl(
     override fun enqueueAll(tracks: List<Track>, quality: Quality) {
         synchronized(lifecycleLock) {
             val activeKeys = _jobs.value
-                .filter { it.state in activeStates }
+                .filter { it.state in activeStates || it.state == DownloadState.PAUSED }
                 .mapTo(HashSet()) { it.track.id + "|" + it.quality.name }
             val takenStems = _jobs.value
-                .filter { it.state in activeStates }
+                .filter { it.state in activeStates || it.state == DownloadState.PAUSED }
                 .mapNotNullTo(HashSet()) { stems[it.id]?.lowercase() }
             val newJobs = mutableListOf<DownloadJob>()
             val seenInBatch = HashSet<String>()
@@ -246,7 +259,7 @@ class DownloadManagerImpl(
     override fun cancel(jobId: String) {
         synchronized(lifecycleLock) {
             val job = _jobs.value.firstOrNull { it.id == jobId } ?: return
-            if (job.state !in activeStates) return
+            if (job.state !in activeStates && job.state != DownloadState.PAUSED) return
             // Invalidate the generation first: from here the old worker is
             // stale and cannot write state, even if it is mid-save.
             val generation = generations.remove(jobId)
@@ -592,9 +605,8 @@ class DownloadManagerImpl(
                 it.copy(state = DownloadState.SEARCHING, progress = 0f, etaSec = null)
             }
         }
-        val direct = track.sourceUrl?.takeIf { url ->
-            attempt == 0 && (url.contains("youtube.com") || url.contains("youtu.be") ||
-                url.contains("soundcloud.com"))
+        val direct = track.sourceUrl?.trim()?.takeIf { url ->
+            attempt == 0 && isTrustedPageUrl(url)
         }
         val url = direct ?: run {
             val prefix = if (attempt == MAX_ATTEMPTS - 1) "scsearch5" else "ytsearch8"
@@ -643,7 +655,9 @@ class DownloadManagerImpl(
 
         val request = YoutubeDLRequest(url).apply {
             addSolverOptions()
-            addOption("-f", "bestaudio/best")
+            // Prefer m4a when the source offers it: taggable everywhere,
+            // with bestaudio/best fallback when only webm/opus exists.
+            addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
             addOption("-o", File(dir, "$stem.%(ext)s").absolutePath)
             addOption("--no-playlist")
             addOption("--no-warnings")
@@ -769,7 +783,11 @@ class DownloadManagerImpl(
         val immediate = mutableListOf<
             Pair<String, suspend () -> app.unstream.android.data.AltSources.Hit?>
             >()
-        val native = track.sourceUrl?.takeIf { it.contains("soundcloud.com/") }
+        val native = track.sourceUrl?.trim()?.takeIf { url ->
+            isTrustedPageUrl(url) &&
+                runCatching { java.net.URI(url).host }.getOrNull()
+                    ?.lowercase()?.let { it == "soundcloud.com" || it.endsWith(".soundcloud.com") } == true
+        }
         if (native != null) {
             immediate += "soundcloud-native" to suspend {
                 catalog.soundCloudNativeStream(native)?.let { url ->
@@ -986,6 +1004,9 @@ class DownloadManagerImpl(
         useRangeParam: Boolean,
         output: File,
     ): Boolean {
+        if (!streamUrl.startsWith("https://") && !streamUrl.startsWith("http://")) {
+            throw ProviderException("network: stream link is not a web address")
+        }
         val chunkSize = 1024L * 1024L
         var total = contentLength
         var downloaded = 0L
@@ -1126,6 +1147,22 @@ class DownloadManagerImpl(
         if (free < needed) {
             throw ProviderException("storage: not enough free space for this download")
         }
+    }
+
+    /**
+     * Only YouTube and SoundCloud page URLs go straight to yt-dlp.
+     * Checking the parsed host stops crafted strings such as
+     * "--config-location youtube.com/" or an unrelated page with
+     * "youtube.com" in its query from reaching the extractor.
+     */
+    private fun isTrustedPageUrl(url: String): Boolean {
+        if (!url.startsWith("https://", ignoreCase = true) &&
+            !url.startsWith("http://", ignoreCase = true)
+        ) return false
+        val host = runCatching { java.net.URI(url).host }
+            .getOrNull()?.lowercase()?.trimEnd('.') ?: return false
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") ||
+            host == "soundcloud.com" || host.endsWith(".soundcloud.com")
     }
 
     private fun findOutput(dir: File, stem: String, quality: Quality): File? {

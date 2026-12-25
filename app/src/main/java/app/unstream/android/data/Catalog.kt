@@ -5,6 +5,7 @@ import app.unstream.android.core.CatalogRepository
 import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.Lyrics
 import app.unstream.android.core.LyricsOutcome
+import app.unstream.android.core.RadioSearchResults
 import app.unstream.android.core.SearchResults
 import app.unstream.android.core.Source
 import app.unstream.android.core.Track
@@ -396,17 +397,22 @@ class CatalogRepositoryImpl(
 
     override suspend fun radio(seed: Track): List<Track> =
         withContext(Dispatchers.Default) {
-            // Deezer artist radio when we know the artist id, otherwise
-            // a search-built mix around the seed artist, shuffled with
-            // the seed first.
-            val artistId = seed.id.takeIf { seed.source == Source.DEEZER }
-                ?.let { null }
-            val fromRadio = if (artistId != null) deezer.artistRadio(artistId)
-            else emptyList()
+            // Spotify-style station: the seed song leads, then songs from
+            // the seed artist's Deezer radio (same artist plus similar ones).
+            val deezerTrackId = seed.id.takeIf { it.startsWith("deezer:track:") }
+                ?.removePrefix("deezer:track:")?.takeIf { it.isNotBlank() }
+            val fromRadio = if (deezerTrackId != null) {
+                deezer.trackArtistRadio(deezerTrackId)
+            } else {
+                deezer.artistRadioByName(
+                    seed.artists.firstOrNull { it.isNotBlank() } ?: seed.title,
+                )
+            }
             if (fromRadio.isNotEmpty()) {
                 return@withContext (listOf(seed) + fromRadio)
-                    .distinctBy { it.id }
+                    .distinctBy { it.id }.take(50)
             }
+            // Fallback: a search-built mix around the seed artist.
             val query = seed.artists.firstOrNull { it.isNotBlank() }
                 ?: seed.title
             val found = runCatching { search(query) }.getOrNull()
@@ -415,6 +421,23 @@ class CatalogRepositoryImpl(
                 .shuffled()
             (listOf(seed) + pool).distinctBy { it.id }.take(40)
         }
+
+    override suspend fun artistRadio(artist: CollectionInfo): List<Track> =
+        withContext(Dispatchers.Default) {
+            val deezerId = artist.id.takeIf { it.startsWith("deezer:artist:") }
+                ?.removePrefix("deezer:artist:")?.takeIf { it.isNotBlank() }
+            val id = deezerId ?: deezer.searchArtistId(artist.title) ?: return@withContext emptyList()
+            deezer.artistRadio(id, 50)
+        }
+
+    override suspend fun genreRadio(genreId: Int): List<Track> =
+        withContext(Dispatchers.Default) { deezer.genreRadio(genreId) }
+
+    override suspend fun radioSearch(query: String): RadioSearchResults =
+        withContext(Dispatchers.Default) { deezer.radioSearch(query) }
+
+    override suspend fun radioArtists(): List<CollectionInfo> =
+        withContext(Dispatchers.Default) { deezer.chartArtists() }
 
     override suspend fun lyrics(track: Track): Lyrics? {
         storedLyrics?.invoke(track)?.let { return it }

@@ -804,7 +804,11 @@ fun sanitizeFilename(name: String, fallback: String = "track", maxLength: Int = 
     var result = replaced.trim().trimStart('.').trim()
     while (result.endsWith('.')) result = result.dropLast(1).trimEnd()
     if (result.length > maxLength) {
-        result = result.take(maxLength).trimEnd().trimEnd('.')
+        // Do not cut a surrogate pair in half: an unpaired high surrogate
+        // in a display name or file name breaks MediaStore and SAF.
+        var end = maxLength
+        if (end > 0 && result[end - 1].isHighSurrogate()) end--
+        result = result.substring(0, end).trimEnd().trimEnd('.')
     }
     return result.ifEmpty { fallback }
 }

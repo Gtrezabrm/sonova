@@ -1,6 +1,10 @@
 package app.unstream.android.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +48,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -78,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -138,6 +144,15 @@ private fun MiniPlayerContent(
 ) {
     val s = LocalStrings.current
     val track = state.current ?: return
+    val isRadio = track.isRadio
+    val liveTitle = if (isRadio) state.liveTitle?.takeIf { it.isNotBlank() } else null
+    val liveArtist = if (isRadio) state.liveArtist?.takeIf { it.isNotBlank() } else null
+    val displayTitle = liveTitle ?: track.title
+    val displaySubtitle = if (isRadio && liveTitle != null) {
+        listOfNotNull(liveArtist, track.title).joinToString(" · ")
+    } else {
+        s.artistDisplay(track.artists)
+    }
     val liveDuration = progress.durationMs.takeIf { it > 0 } ?: state.durationMs
     val fraction = if (liveDuration > 0) {
         (progress.positionMs.toFloat() / liveDuration.toFloat()).coerceIn(0f, 1f)
@@ -188,13 +203,20 @@ private fun MiniPlayerContent(
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        track.title, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            displayTitle, style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isRadio) {
+                            Spacer(Modifier.width(6.dp))
+                            LiveBadge()
+                        }
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        s.artistDisplay(track.artists),
+                        displaySubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -220,13 +242,17 @@ private fun MiniPlayerContent(
                 }
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round,
-                )
+                if (isRadio) {
+                    RadioLiveStrip()
+                } else {
+                    LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
             }
         }
     }
@@ -262,6 +288,9 @@ private fun PlayerScreenContent(
 ) {
     val s = LocalStrings.current
     val track = state.current
+    val isRadio = track?.isRadio == true
+    val liveTitle = if (isRadio) state.liveTitle?.takeIf { it.isNotBlank() } else null
+    val liveArtist = if (isRadio) state.liveArtist?.takeIf { it.isNotBlank() } else null
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
@@ -285,8 +314,12 @@ private fun PlayerScreenContent(
         }
     }
 
-    LaunchedEffect(track?.id, showLyrics) {
-        if (showLyrics && track != null) viewModel.loadLyrics(track)
+    LaunchedEffect(track?.id, track?.isRadio, liveTitle, liveArtist, showLyrics) {
+        if (!showLyrics || track == null) return@LaunchedEffect
+        // Radio lyrics need the song currently on air; wait for the
+        // station's ICY announcement before asking the lyrics services.
+        if (track.isRadio && liveTitle == null) return@LaunchedEffect
+        viewModel.loadLyrics(track, liveArtist = liveArtist, liveTitle = liveTitle)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(headerBrush())) {
@@ -322,8 +355,15 @@ private fun PlayerScreenContent(
             LyricsPane(
                 state = lyricsState,
                 positionMs = progress.positionMs,
-                onRetry = { viewModel.loadLyrics(track, force = true) },
+                onRetry = {
+                    viewModel.loadLyrics(
+                        track, force = true,
+                        liveArtist = liveArtist, liveTitle = liveTitle,
+                    )
+                },
                 onSeek = { controller.seekTo(it) },
+                isRadio = track.isRadio,
+                waitingForSong = track.isRadio && liveTitle == null,
                 modifier = Modifier.height(paneHeight).fillMaxWidth(),
             )
         } else {
@@ -403,32 +443,55 @@ private fun PlayerScreenContent(
         }
 
         Spacer(Modifier.height(16.dp))
+        if (track.isRadio) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LiveBadge()
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    track.title, style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
-            track.title, style = MaterialTheme.typography.headlineMedium,
+            when {
+                !track.isRadio -> track.title
+                liveTitle != null -> liveTitle
+                else -> track.title
+            },
+            style = MaterialTheme.typography.headlineMedium,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                s.artistDisplay(track.artists),
+                when {
+                    !track.isRadio -> s.artistDisplay(track.artists)
+                    liveTitle != null -> liveArtist ?: s.radioPlaying
+                    else -> s.radioWaitingInfo
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (track.isLocal) s.onDisk else s.online,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (!track.isRadio) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (track.isLocal) s.onDisk else s.online,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         val albumLine = listOfNotNull(
             track.album?.takeIf { it.isNotBlank() },
             track.releaseDate?.take(4)?.takeIf { it.length == 4 },
         ).joinToString(" · ")
-        if (albumLine.isNotEmpty()) {
+        if (albumLine.isNotEmpty() && (!track.isRadio || liveTitle == null)) {
             Spacer(Modifier.height(3.dp))
             Text(
                 albumLine, style = MaterialTheme.typography.bodyMedium,
@@ -494,6 +557,30 @@ private fun PlayerScreenContent(
         // in Persian mode, so previous and next point the way they move.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column {
+        if (track.isRadio) {
+            // Live radio cannot be seeked: show a live strip and state
+            // instead of a dead slider with meaningless timestamps.
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                RadioLiveStrip()
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    LiveBadge()
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        if (state.isBuffering) s.buffering else s.radioPlaying,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.isBuffering) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        PlayingBars()
+                    }
+                }
+            }
+        } else {
         val duration = (progress.durationMs.takeIf { it > 0 } ?: state.durationMs).coerceAtLeast(0L)
         val position = scrubbing?.let { (it * duration).toLong() } ?: progress.positionMs
         Slider(
@@ -527,6 +614,7 @@ private fun PlayerScreenContent(
                 s.ms(duration), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -598,12 +686,14 @@ private fun PlayerScreenContent(
                 },
                 active = state.sleepTimerEndMs != null || sleepChoice == -1,
             ) { showSleep = true }
-            if (track.isLocal) {
-                PlayerTool(Icons.Filled.Download, s.alreadyOnDisk, active = true) {
+            when {
+                track.isLocal -> PlayerTool(Icons.Filled.Download, s.alreadyOnDisk, active = true) {
                     onToast(s.alreadyOnDisk)
                 }
-            } else {
-                PlayerTool(Icons.Filled.Download, s.download) { onDownload(track) }
+                track.isRadio -> PlayerTool(Icons.Filled.Radio, s.radioPlaying, active = true) {
+                    onToast(s.radioPlaying)
+                }
+                else -> PlayerTool(Icons.Filled.Download, s.download) { onDownload(track) }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -954,19 +1044,28 @@ private fun LyricsPane(
     onRetry: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    isRadio: Boolean = false,
+    waitingForSong: Boolean = false,
 ) {
     val s = LocalStrings.current
     Surface(
         modifier = modifier, shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        when (state) {
+        when {
+            waitingForSong && (state is LyricsUiState.Idle || state is LyricsUiState.Loading) ->
+                EmptyState(
+                    Icons.Filled.Radio, s.stationNow, s.radioWaitingInfo,
+                )
+            else -> when (state) {
             is LyricsUiState.Idle, is LyricsUiState.Loading -> Box(
                 Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
 
             is LyricsUiState.Absent -> EmptyState(
-                Icons.Filled.Subtitles, s.lyricsNone, s.lyricsNoneHint,
+                Icons.Filled.Subtitles,
+                if (isRadio) s.lyricsNone else s.lyricsNone,
+                if (isRadio) s.lyricsRadioHint else s.lyricsNoneHint,
             )
 
             is LyricsUiState.Failed -> ErrorState(s.lyricsFailed, s.lyricsFailedHint, onRetry)
@@ -1065,8 +1164,36 @@ private fun LyricsPane(
                     }
                 }
             }
+            }
         }
     }
+}
+
+/** Animated gradient hairline shown instead of a seek bar for live radio. */
+@Composable
+private fun RadioLiveStrip(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "radioLiveStrip")
+    val pulsing by transition.animateFloat(
+        initialValue = 0.55f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(1100, easing = LinearEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "radioLivePulse",
+    )
+    Box(
+        modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        scheme.primary.copy(alpha = pulsing),
+                        scheme.tertiary.copy(alpha = pulsing),
+                        scheme.primary.copy(alpha = pulsing),
+                    ),
+                ),
+            ),
+    )
 }
 
 /** True when the first strong character is in a right to left script. */

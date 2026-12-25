@@ -266,6 +266,137 @@ class Strings(val fa: Boolean, private val values: Array<String>) {
     val diagnosticsHint: String get() = values[252]
     val noReportYet: String get() = values[253]
     val settingsHint: String get() = values[254]
+    val recognize: String get() = values[255]
+    val recognizeShort: String get() = values[256]
+    val recognizeSubtitle: String get() = values[257]
+    val radio: String get() = values[258]
+    val radioShort: String get() = values[259]
+    val radioSubtitle: String get() = values[260]
+    val recognitionTitle: String get() = values[261]
+    val recognitionHint: String get() = values[262]
+    val listening: String get() = values[263]
+    val analyzing: String get() = values[264]
+    val recognizeAgain: String get() = values[265]
+    val recognizeNoMatch: String get() = values[266]
+    val recognizeNoMatchHint: String get() = values[267]
+    val recognizeNoMusic: String get() = values[268]
+    val recognizeNoMusicHint: String get() = values[269]
+    val recognizeRateLimited: String get() = values[270]
+    val recognizeRateLimitedHint: String get() = values[271]
+    val recognizeUnavailable: String get() = values[272]
+    val recognizeUnavailableHint: String get() = values[273]
+    val recognizeBadResponse: String get() = values[274]
+    val recognizeBadResponseHint: String get() = values[275]
+    val playRecognized: String get() = values[276]
+    val searchRecognized: String get() = values[277]
+    val openInShazam: String get() = values[278]
+    val micPermissionTitle: String get() = values[279]
+    val micPermissionBody: String get() = values[280]
+    val allowMic: String get() = values[281]
+    val openSystemSettings: String get() = values[282]
+    val recognitionHistory: String get() = values[283]
+    val clearHistory: String get() = values[284]
+    val recognizedTrackNotFound: String get() = values[285]
+    val radioHint: String get() = values[286]
+    val radioSearchHint: String get() = values[287]
+    val radioAllGenres: String get() = values[288]
+    val radioAllCountries: String get() = values[289]
+    val radioEmpty: String get() = values[290]
+    val radioEmptyHint: String get() = values[291]
+    val radioUnavailable: String get() = values[292]
+    val radioUnavailableHint: String get() = values[293]
+    val live: String get() = values[294]
+    val onAir: String get() = values[295]
+    val lyricsRadioHint: String get() = values[296]
+    val radioWaitingInfo: String get() = values[297]
+    val heroKicker: String get() = values[298]
+    val discover: String get() = values[299]
+    val tuneIn: String get() = values[300]
+    val stationNow: String get() = values[301]
+    val micDeniedHint: String get() = values[302]
+    val radioPlaying: String get() = values[303]
+    val trySearch: String get() = values[304]
+    val recognizeMicError: String get() = values[305]
+    val recognizeMicErrorHint: String get() = values[306]
+    val radioTabStations: String get() = values[307]
+    val radioTabLive: String get() = values[308]
+    val radioSeedHint: String get() = values[309]
+    val radioSeedEmpty: String get() = values[310]
+    val radioSeedEmptyHint: String get() = values[311]
+    val radioGenresTitle: String get() = values[312]
+    val radioSeedArtists: String get() = values[313]
+    val radioSeedTracks: String get() = values[314]
+    val radioArtistsTitle: String get() = values[315]
+    val radioStarting: String get() = values[316]
+    val radioStartFailed: String get() = values[317]
+    val genrePop: String get() = values[318]
+    val genreHipHop: String get() = values[319]
+    val genreRock: String get() = values[320]
+    val genreDance: String get() = values[321]
+    val genreRnb: String get() = values[322]
+    val genreIndie: String get() = values[323]
+    val genreJazz: String get() = values[324]
+    val genreElectronic: String get() = values[325]
+    val genreClassical: String get() = values[326]
+    val genreMetal: String get() = values[327]
+    val genreSoul: String get() = values[328]
+    val genreReggae: String get() = values[329]
+    val genreLatin: String get() = values[330]
+    val genreCountry: String get() = values[331]
+    val genreBlues: String get() = values[332]
+    val genreFolk: String get() = values[333]
+    val radioHubHint: String get() = values[334]
+    val settingsAppearanceHint: String get() = values[335]
+    val themeHint: String get() = values[336]
+    val paletteHint: String get() = values[337]
+    val qualitySettingHint: String get() = values[338]
+    val sound: String get() = values[339]
+    val soundHint: String get() = values[340]
+    val eqFlat: String get() = values[341]
+    val eqBass: String get() = values[342]
+    val eqVocal: String get() = values[343]
+    val eqTreble: String get() = values[344]
+    val eqDance: String get() = values[345]
+    val eqAcoustic: String get() = values[346]
+    val loudnessHint: String get() = values[347]
+    val languageHint: String get() = values[348]
+    val groupStorage: String get() = values[349]
+    val groupStorageHint: String get() = values[350]
+    val appStorage: String get() = values[351]
+    val cache: String get() = values[352]
+    val appData: String get() = values[353]
+    val downloadedTracks: String get() = values[354]
+    val calculating: String get() = values[355]
+    val clearCache: String get() = values[356]
+    val clearCacheHint: String get() = values[357]
+    val cacheCleared: String get() = values[358]
+    val historyAndData: String get() = values[359]
+    val clearSearchHistory: String get() = values[360]
+    val clearSearchHistoryHint: String get() = values[361]
+    val searchHistoryCleared: String get() = values[362]
+    val clearRecognitionHistory: String get() = values[363]
+    val clearRecognitionHistoryHint: String get() = values[364]
+    val recognitionHistoryCleared: String get() = values[365]
+    val clearListeningHistory: String get() = values[366]
+    val clearListeningHistoryHint: String get() = values[367]
+    val listeningHistoryCleared: String get() = values[368]
+    val replayOnboarding: String get() = values[369]
+    val replayOnboardingHint: String get() = values[370]
+    val groupDownloadsHint: String get() = values[371]
+    val ytDlpHint: String get() = values[372]
+    val groupAboutHint: String get() = values[373]
+    val licenses: String get() = values[374]
+    val licensesBody: String get() = values[375]
+    val copyAllDiagnostics: String get() = values[376]
+    val clearLogs: String get() = values[377]
+    val logsCleared: String get() = values[378]
+    val palette: String get() = values[379]
+    val paletteMidnightGold: String get() = values[380]
+    val paletteRoyalPurple: String get() = values[381]
+    val paletteOceanSapphire: String get() = values[382]
+    val paletteRoseQuartz: String get() = values[383]
+    val paletteEmerald: String get() = values[384]
+    val paletteLightIvory: String get() = values[385]
 }
 
 val LocalStrings = compositionLocalOf { faStrings }
@@ -311,6 +442,15 @@ fun Strings.totalDuration(totalSec: Int): String {
 fun Strings.qualityLabel(quality: Quality): String =
     if (quality == Quality.ORIGINAL) qualityOriginal
     else "\u2066${quality.kbps ?: 0} kbps\u2069"
+
+fun Strings.eqLabel(preset: app.unstream.android.player.EqPreset): String = when (preset) {
+    app.unstream.android.player.EqPreset.FLAT -> eqFlat
+    app.unstream.android.player.EqPreset.BASS -> eqBass
+    app.unstream.android.player.EqPreset.VOCAL -> eqVocal
+    app.unstream.android.player.EqPreset.TREBLE -> eqTreble
+    app.unstream.android.player.EqPreset.DANCE -> eqDance
+    app.unstream.android.player.EqPreset.ACOUSTIC -> eqAcoustic
+}
 
 /** Version strings keep Latin digits, isolated so bidi order stays put. */
 fun Strings.versionText(version: String): String = "\u2066$version\u2069"
@@ -375,6 +515,7 @@ fun Strings.sourceLabel(source: Source): String = when (source) {
     Source.SOUNDCLOUD -> "SoundCloud"
     Source.YOUTUBE -> "YouTube"
     Source.LOCAL -> localSource
+    Source.RADIO -> if (fa) "رادیو" else "Radio"
 }
 
 /** Artist line for display: Persian comma join, localized unknown. */
@@ -579,7 +720,7 @@ val faStrings = Strings(true, arrayOf(
     "مونده",
     "زبان",
     "تم",
-    "مثل سیستم",
+    "سیستم",
     "روشن",
     "تیره",
     "رنگ آبی",
@@ -708,6 +849,137 @@ val faStrings = Strings(true, arrayOf(
     "اگه جستجو یا پخش خراب شد، گزارشش اینجاست. کپی کن و بفرست.",
     "هنوز گزارشی نیست. یه آهنگ پخش کن یا جستجو کن، بعد برگرد اینجا.",
     "پخش، دانلود، ظاهر و عیب‌یابی",
+    "شناسایی آهنگ",
+    "شناسایی",
+    "بزن، گوش بده، اسم آهنگ رو بگو",
+    "رادیو",
+    "رادیو",
+    "ایستگاه‌های بی‌پایان از هر آهنگ، هنرمند یا سبک",
+    "چی داره پخش می‌شه؟",
+    "گوشی رو نزدیک صدا بگیر و میکروفون رو بزن. سونووا ۱۲ ثانیه گوش می‌ده و آهنگ رو پیدا می‌کنه — صدا روی گوشی می‌مونه.",
+    "داره گوش می‌ده…",
+    "صدا رو تحلیل می‌کنه…",
+    "دوباره گوش کن",
+    "آهنگی پیدا نشد",
+    "صدا رو بلندتر یا نزدیک‌تر کن و دوباره امتحان کن.",
+    "صدایی شنیده نشد",
+    "آهنگ رو کمی بلندتر پخش کن و گوشی رو نزدیک‌تر بگیر.",
+    "تلاش‌های پشت‌سرهم زیاد شد",
+    "کمی صبر کن و دوباره گوش بده.",
+    "سرویس شناسایی جواب نداد",
+    "اتصال رو بررسی کن یا اسم آهنگ رو جستجو کن.",
+    "پاسخ سرویس خوانده نشد",
+    "لحظه‌ای بعد دوباره امتحان کن.",
+    "پخشش کن",
+    "جستجو در برنامه",
+    "باز کردن در Shazam",
+    "دسترسی میکروفون لازمه",
+    "سونووا فقط وقتی آهنگ شناسایی می‌کنی گوش می‌ده. صدا روی گوشی اثر انگشت می‌شه و ذخیره نمی‌شه.",
+    "اجازه میکروفون",
+    "باز کردن تنظیمات",
+    "پیدا شده‌های اخیر",
+    "پاک کردن",
+    "نسخه قابل پخش پیدا نشد",
+    "ایستگاه‌ها رو جستجو کن یا بر اساس سبک و کشور بگرد. اطلاعات آهنگ به‌صورت زنده از خود ایستگاه میاد.",
+    "ایستگاه، سبک یا کشور",
+    "همه سبک‌ها",
+    "همه کشورها",
+    "ایستگاهی پیدا نشد",
+    "سبک دیگه‌ای یا عبارت کوتاه‌تری رو امتحان کن.",
+    "دایرکتوری رادیو جواب نداد",
+    "اتصال رو بررسی کن و دوباره تلاش کن.",
+    "زنده",
+    "در حال پخش",
+    "وقتی ایستگاه اسم آهنگ در حال پخش رو اعلام کنه، متن ترانه اینجا میاد.",
+    "در انتظار اطلاعات آهنگ از ایستگاه…",
+    "جستجو · دانلود · پخش",
+    "کشف کن",
+    "بشنو",
+    "در حال پخش از این ایستگاه",
+    "دسترسی میکروفون برای سونووا خاموشه. می‌تونی از تنظیمات سیستم روشنش کنی.",
+    "پخش زنده",
+    "جستجو با اسم",
+    "میکروفون در دسترس نبود",
+    "شاید برنامه دیگه‌ای داره ازش استفاده می‌کنه؛ دوباره امتحان کن.",
+    "ایستگاه‌ها",
+    "رادیو زنده",
+    "جستجوی آهنگ یا هنرمند",
+    "چیزی با این اسم پیدا نشد",
+    "آهنگ یا هنرمند دیگه‌ای رو امتحان کن.",
+    "بر اساس سبک",
+    "هنرمندان",
+    "آهنگ‌ها",
+    "ایستگاه‌های هنرمند",
+    "ایستگاه داره تنظیم می‌شه…",
+    "این ایستگاه شروع نشد",
+    "پاپ",
+    "هیپ‌هاپ",
+    "راک",
+    "دنس",
+    "آر اند بی",
+    "ایندی",
+    "جاز",
+    "الکترونیک",
+    "کلاسیک",
+    "متال",
+    "سول و فانک",
+    "رگه",
+    "لاتین",
+    "کانتری",
+    "بلوز",
+    "فولک",
+    "یه سبک انتخاب کن، یا از هر آهنگ یا هنرمندی ایستگاه بساز.",
+    "سونووا رو شبیه سلیقه‌ی خودت کن.",
+    "مثل گوشی، یا روشن و تیره.",
+    "میدنایت گلد تم اصلیه. هر پالتی رو انتخاب کنی همه‌جا اعمال می‌شه و ذخیره می‌مونه.",
+    "برای پخش و به‌عنوان کیفیت پیش‌فرض دانلود استفاده می‌شه.",
+    "صدا",
+    "اکولایزر و یکدست‌سازی صدا برای همه‌ی آهنگ‌ها.",
+    "تخت",
+    "بیس",
+    "آواز",
+    "زیر",
+    "دنس",
+    "آکوستیک",
+    "آهنگ‌های کم‌صدا رو کمی بلندتر می‌کنه تا صدا یکدست بمونه.",
+    "زبان برنامه و جهت متن.",
+    "فضا و داده‌ها",
+    "کش، تاریخچه و داده‌های برنامه.",
+    "فضای برنامه",
+    "کش",
+    "داده‌های برنامه",
+    "آهنگ‌های دانلودشده",
+    "داره حساب می‌شه…",
+    "پاک کردن کش",
+    "فایل‌های موقت و عکس‌های کش پاک می‌شن. دانلودها و کتابخونه می‌مونن.",
+    "کش پاک شد",
+    "تاریخچه و داده‌ها",
+    "پاک کردن تاریخچه‌ی جستجو",
+    "جستجوهای اخیرت رو فراموش می‌کنه.",
+    "تاریخچه‌ی جستجو پاک شد",
+    "پاک کردن تاریخچه‌ی شناسایی",
+    "آهنگ‌هایی که با میکروفون شناسایی شدن رو فراموش می‌کنه.",
+    "تاریخچه‌ی شناسایی پاک شد",
+    "پاک کردن تاریخچه‌ی گوش دادن",
+    "تعداد پخش، تازه‌پخش‌شده‌ها و محل ادامه رو صفر می‌کنه. علاقه‌مندی‌ها می‌مونن.",
+    "تاریخچه‌ی گوش دادن پاک شد",
+    "دوباره تور خوش‌آمدگویی رو نشون بده",
+    "دسترسی‌ها و نکته‌های شروع سریع.",
+    "موتور دانلود و به‌روزرسانی.",
+    "موتور دانلود. اگه دانلودها خراب شد به‌روزش کن.",
+    "نسخه، لینک‌ها و مجوزها.",
+    "مجوزهای متن‌باز",
+    "سونووا با نرم‌افزارهای متن‌باز ساخته شده:\n\n• Kotlin و Coroutines — Apache 2.0\n• Jetpack Compose و Material 3 — Apache 2.0\n• AndroidX Media3 / ExoPlayer — Apache 2.0\n• OkHttp — Apache 2.0\n• Coil — Apache 2.0\n• Room و DataStore — Apache 2.0\n• jaudiotagger — LGPL 3.0\n• youtubedl-android — GPL 3.0\n• اثرانگشت صوتی DejaVu — پورت Kotlin، مرجع GPL 3.0\n\nخود سونووا با مجوز MIT منتشر شده و بر پایه‌ی Unstream از Amirali Beigi است.",
+    "بستن",
+    "پاک کردن گزارش‌ها",
+    "گزارش‌ها پاک شدن",
+    "پالت",
+    "طلایی نیمه‌شب",
+    "بنفش سلطنتی",
+    "آبی یاقوتی",
+    "رز کوارتز",
+    "زمردی",
+    "عاج روشن",
 ))
 
 val enStrings = Strings(false, arrayOf(
@@ -837,7 +1109,7 @@ val enStrings = Strings(false, arrayOf(
     "left",
     "Language",
     "Theme",
-    "Match the system",
+    "System",
     "Light",
     "Dark",
     "Blue accent",
@@ -966,4 +1238,144 @@ val enStrings = Strings(false, arrayOf(
     "If search or playback breaks, the exact report lives here. Copy it and send it.",
     "No report yet. Play a track or run a search, then come back here.",
     "Playback, downloads, appearance and diagnostics",
+    "Identify music",
+    "Recognize",
+    "Tap, listen, name that song",
+    "Radio",
+    "Radio",
+    "Stations from any song, artist or genre",
+    "What's playing?",
+    "Hold your phone near the music and tap the mic. Sonova listens for 12 seconds and finds the song — audio stays on your phone.",
+    "Listening…",
+    "Reading the sound…",
+    "Listen again",
+    "Couldn't find a match",
+    "Make the music louder or closer, and try again.",
+    "That sounded like silence",
+    "Play the song a little louder and hold the phone closer.",
+    "Too many tries in a row",
+    "Wait a moment, then listen again.",
+    "Recognition service didn't answer",
+    "Check your connection, or search for the song by name.",
+    "The answer wasn't readable",
+    "Try again in a moment.",
+    "Play now",
+    "Find in search",
+    "Open in Shazam",
+    "Microphone access needed",
+    "Sonova only listens while you're identifying a song. The recording is fingerprinted on the phone and never saved.",
+    "Allow microphone",
+    "Open settings",
+    "Recently found",
+    "Clear",
+    "Couldn't find a playable copy",
+    "Search stations or browse by genre and country. Now-playing info comes live from each station.",
+    "Station, genre or country",
+    "All genres",
+    "All countries",
+    "No stations found",
+    "Try another genre or a shorter search.",
+    "Radio directory didn't answer",
+    "Check your connection and try again.",
+    "LIVE",
+    "On air",
+    "Lyrics appear here when the station announces the song that's playing.",
+    "Waiting for song info from the station…",
+    "Search · Download · Listen",
+    "Discover",
+    "Tune in",
+    "Now playing on this station",
+    "Microphone permission is off for Sonova. You can enable it in system settings.",
+    "Playing live",
+    "Search by name",
+    "Couldn't use the microphone",
+    "Another app may be using it, or try again.",
+    "Stations",
+    "Live radio",
+    "Search a song or artist",
+    "Nothing found for that name",
+    "Try another song or artist.",
+    "Browse by genre",
+    "Artists",
+    "Songs",
+    "Artist stations",
+    "Tuning the station…",
+    "Couldn't start this station",
+    "Pop",
+    "Hip-Hop",
+    "Rock",
+    "Dance",
+    "R&B",
+    "Indie",
+    "Jazz",
+    "Electronic",
+    "Classical",
+    "Metal",
+    "Soul & Funk",
+    "Reggae",
+    "Latin",
+    "Country",
+    "Blues",
+    "Folk",
+    "Pick a genre, or start a station from any song or artist.",
+    "Make Sonova feel like yours.",
+    "Follow your phone, or pick light or dark.",
+    "Midnight Gold is the house theme. Pick any palette; it applies everywhere and stays saved.",
+    "Used for streaming and as the default for downloads.",
+    "Sound",
+    "Equalizer and loudness for every track.",
+    "Flat",
+    "Bass",
+    "Vocal",
+    "Treble",
+    "Dance",
+    "Acoustic",
+    "Gently lifts quiet tracks so volume stays even.",
+    "App language and text direction.",
+    "Storage & data",
+    "Cache, history and app data.",
+    "App storage",
+    "Cache",
+    "App data",
+    "Downloaded tracks",
+    "Calculating…",
+    "Clear cache",
+    "Removes temporary files and cached images. Downloads and library stay.",
+    "Cache cleared",
+    "History & data",
+    "Clear search history",
+    "Forgets your recent searches.",
+    "Search history cleared",
+    "Clear recognition history",
+    "Forgets songs identified with the microphone.",
+    "Recognition history cleared",
+    "Clear listening history",
+    "Resets play counts, recently played and resume points. Favorites stay.",
+    "Listening history cleared",
+    "Show welcome tour again",
+    "Permissions and quick start tips.",
+    "Downloader engine and updates.",
+    "The downloader engine. Update it if downloads start failing.",
+    "Version, links and licenses.",
+    "Open source licenses",
+    "Sonova is built with open source software:\n\n• Kotlin & Coroutines — Apache 2.0\n• Jetpack Compose & Material 3 — Apache 2.0\n• AndroidX Media3 / ExoPlayer — Apache 2.0\n• OkHttp — Apache 2.0\n• Coil — Apache 2.0\n• Room & DataStore — Apache 2.0\n• jaudiotagger — LGPL 3.0\n• youtubedl-android — GPL 3.0\n• DejaVu fingerprinting — clean-room Kotlin port, GPL 3.0 reference\n\nSonova itself is MIT licensed, based on Unstream by Amirali Beigi.",
+    "Close",
+    "Clear logs",
+    "Logs cleared",
+    "Palette",
+    "Midnight Gold",
+    "Royal Purple",
+    "Ocean Sapphire",
+    "Rose Quartz",
+    "Emerald",
+    "Light Ivory",
 ))
+
+fun Strings.paletteLabel(palette: app.unstream.android.core.ThemePalette): String = when (palette) {
+    app.unstream.android.core.ThemePalette.MIDNIGHT_GOLD -> paletteMidnightGold
+    app.unstream.android.core.ThemePalette.ROYAL_PURPLE -> paletteRoyalPurple
+    app.unstream.android.core.ThemePalette.OCEAN_SAPPHIRE -> paletteOceanSapphire
+    app.unstream.android.core.ThemePalette.ROSE_QUARTZ -> paletteRoseQuartz
+    app.unstream.android.core.ThemePalette.EMERALD -> paletteEmerald
+    app.unstream.android.core.ThemePalette.LIGHT_IVORY -> paletteLightIvory
+}

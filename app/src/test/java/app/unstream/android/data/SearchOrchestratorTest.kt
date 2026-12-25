@@ -35,8 +35,8 @@ class SearchOrchestratorTest {
     @Test
     fun deezerResultsSurviveAppleSocketFailure() = runBlocking {
         val partials = mutableListOf<SearchResults>()
-        val partialAtMs = mutableListOf<Long>()
-        val started = System.currentTimeMillis()
+        val partialBeforeAppleFailed = mutableListOf<Boolean>()
+        var appleFailed = false
         val results = runSearchProviders(
             query = "poppy",
             providers = listOf(
@@ -46,6 +46,7 @@ class SearchOrchestratorTest {
                 },
                 SearchProviderSpec(Source.APPLE, 5_000) {
                     delay(400)
+                    appleFailed = true
                     throw SocketException("Socket closed")
                 },
                 SearchProviderSpec(Source.SOUNDCLOUD, 5_000) {
@@ -59,14 +60,16 @@ class SearchOrchestratorTest {
             ),
             onPartial = {
                 partials += it
-                partialAtMs += System.currentTimeMillis() - started
+                partialBeforeAppleFailed += !appleFailed
             },
         )
-        // Partial Deezer results emitted fast, long before Apple failed.
+        // Partial Deezer results are emitted fast, before the slow Apple
+        // provider fails. Check ordering rather than wall-clock time so a
+        // loaded CI machine cannot make this flaky.
         assertTrue("no partial emitted", partials.isNotEmpty())
         assertTrue(
-            "first partial at ${partialAtMs.first()}ms, Apple fails at 400ms",
-            partialAtMs.first() < 300,
+            "first partial arrived only after Apple failed",
+            partialBeforeAppleFailed.first(),
         )
         assertEquals(1, partials.first().tracks.size)
         assertTrue(partials.first().isPartial)

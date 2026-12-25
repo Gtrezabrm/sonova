@@ -1018,34 +1018,41 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
 
     override suspend fun createPlaylist(name: String): Long = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext -1L
-        val now = System.currentTimeMillis()
-        dao.insertPlaylist(
-            PlaylistEntity(
-                name = name.trim().take(200),
-                createdAt = now, updatedAt = now,
-            ),
-        )
+        mutationMutex.withLock {
+            val now = System.currentTimeMillis()
+            dao.insertPlaylist(
+                PlaylistEntity(
+                    name = name.trim().take(200),
+                    createdAt = now, updatedAt = now,
+                ),
+            )
+        }
     }
 
     override suspend fun renamePlaylist(id: Long, name: String) {
         if (name.isBlank()) return
         withContext(Dispatchers.IO) {
-            dao.renamePlaylist(id, name.trim().take(200),
-                System.currentTimeMillis())
+            mutationMutex.withLock {
+                dao.renamePlaylist(id, name.trim().take(200),
+                    System.currentTimeMillis())
+            }
         }
     }
 
     override suspend fun deletePlaylist(id: Long) {
         withContext(Dispatchers.IO) {
-            db.withTransaction {
-                dao.deletePlaylistTracks(id)
-                dao.deletePlaylist(id)
+            mutationMutex.withLock {
+                db.withTransaction {
+                    dao.deletePlaylistTracks(id)
+                    dao.deletePlaylist(id)
+                }
             }
         }
     }
 
     override suspend fun addToPlaylist(playlistId: Long, track: Track): Boolean {
         return withContext(Dispatchers.IO) {
+            mutationMutex.withLock {
             val rows = dao.playlistTracks(playlistId)
             val duplicate = rows.any { row ->
                 row.trackId == track.id ||
@@ -1088,37 +1095,42 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
             dao.touchPlaylist(playlistId, System.currentTimeMillis())
             }
             true
+            }
         }
     }
 
     override suspend fun removeFromPlaylist(playlistId: Long, trackId: String) {
         withContext(Dispatchers.IO) {
-            db.withTransaction {
-                dao.deletePlaylistTrack(playlistId, trackId)
-                // Re-pack positions so reorder math stays simple.
-                dao.playlistTracks(playlistId).forEachIndexed { idx, row ->
-                    if (row.position != idx) dao.setPosition(playlistId, row.trackId, idx)
+            mutationMutex.withLock {
+                db.withTransaction {
+                    dao.deletePlaylistTrack(playlistId, trackId)
+                    // Re-pack positions so reorder math stays simple.
+                    dao.playlistTracks(playlistId).forEachIndexed { idx, row ->
+                        if (row.position != idx) dao.setPosition(playlistId, row.trackId, idx)
+                    }
+                    dao.touchPlaylist(playlistId, System.currentTimeMillis())
                 }
-                dao.touchPlaylist(playlistId, System.currentTimeMillis())
             }
         }
     }
 
     override suspend fun reorderPlaylist(playlistId: Long, trackIds: List<String>) {
         return withContext(Dispatchers.IO) {
-            val rows = dao.playlistTracks(playlistId)
-            val known = rows.map { it.trackId }.toSet()
-            // Ids omitted from the order list keep their place at the end, so
-            // a reorder racing an add never drops a song (SPEC 9.3).
-            val ordered = trackIds.filter { it in known } +
-                rows.map { it.trackId }.filter { it !in trackIds }
-            // One transaction: observers never see duplicate positions
-            // halfway through a reorder.
-            db.withTransaction {
-                ordered.forEachIndexed { idx, trackId ->
-                    dao.setPosition(playlistId, trackId, idx)
+            mutationMutex.withLock {
+                val rows = dao.playlistTracks(playlistId)
+                val known = rows.map { it.trackId }.toSet()
+                // Ids omitted from the order list keep their place at the end, so
+                // a reorder racing an add never drops a song (SPEC 9.3).
+                val ordered = trackIds.filter { it in known } +
+                    rows.map { it.trackId }.filter { it !in trackIds }
+                // One transaction: observers never see duplicate positions
+                // halfway through a reorder.
+                db.withTransaction {
+                    ordered.forEachIndexed { idx, trackId ->
+                        dao.setPosition(playlistId, trackId, idx)
+                    }
+                    dao.touchPlaylist(playlistId, System.currentTimeMillis())
                 }
-                dao.touchPlaylist(playlistId, System.currentTimeMillis())
             }
         }
     }

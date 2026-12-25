@@ -95,7 +95,7 @@ class PlaybackService : MediaSessionService() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val persian = getSharedPreferences("settings_mirror", Context.MODE_PRIVATE)
-            .getString("language", "FA") != "EN"
+            .getString("language", "EN") != "EN"
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,

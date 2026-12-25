@@ -11,7 +11,11 @@ import org.jaudiotagger.tag.images.ArtworkFactory
 /**
  * Tag writing with jaudiotagger (SPEC 7.5). Best effort by design: a cover
  * fetch failure or an untaggable container never fails the download.
- * Raw AAC and WAV have no tagger and are left alone.
+ * Raw AAC, WAV and WebM have no tagger in jaudiotagger and are left alone.
+ * Downloads therefore prefer m4a/mp3 (yt-dlp `ext=m4a` preference and
+ * InnerTube mp4 preference); only ORIGINAL-quality sources that exist solely
+ * as WebM/Opus keep their container untagged. Playlists and MediaStore still
+ * carry the catalog metadata for those files.
  */
 object Tagging {
     private val TAGGABLE = setOf("mp3", "m4a", "mp4", "ogg", "opus", "flac")
@@ -64,10 +68,20 @@ object Tagging {
             val verified = workFile.length() > 0 &&
                 runCatching { AudioFileIO.read(workFile) }.isSuccess
             if (verified) {
-                if (!(file.delete() && workFile.renameTo(file))) {
+                // Keep the original as a backup until the tagged copy is
+                // safely in place, so a failed replace never destroys the
+                // downloaded song.
+                val backup = File(file.parentFile, file.nameWithoutExtension + ".bak." + ext)
+                file.copyTo(backup, overwrite = true)
+                try {
                     workFile.copyTo(file, overwrite = true)
+                    check(file.length() > 0) { "tagged file vanished" }
+                } catch (e: Exception) {
+                    runCatching { backup.copyTo(file, overwrite = true) }
+                    throw e
+                } finally {
+                    runCatching { backup.delete() }
                 }
-                check(file.length() > 0) { "tagged file vanished" }
             }
         } catch (e: Exception) {
             // Untagged file still plays. Tagging must not fail a download.
@@ -90,7 +104,9 @@ object Tagging {
             else -> "jpg"
         }
         return try {
-            File(dir, "cover-temp.$ext").apply { writeBytes(bytes) }
+            // Unique temp file: concurrent downloads in the same folder
+            // must not share (and delete) each other's cover image.
+            File.createTempFile("cover-", ".$ext", dir).apply { writeBytes(bytes) }
         } catch (e: Exception) {
             null
         }

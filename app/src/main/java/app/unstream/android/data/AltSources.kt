@@ -53,6 +53,14 @@ object AltSources {
     private const val RACE_TIMEOUT_MS = 20_000L
     private const val STAGGER_MS = 1_500L
 
+    private fun isWebUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true) &&
+            !trimmed.startsWith("http://", ignoreCase = true)
+        ) return false
+        return runCatching { java.net.URI(trimmed).host }.getOrNull()?.isNotBlank() == true
+    }
+
     /**
      * Race all sources plus caller supplied entrants (SoundCloud,
      * InnerTube) and return the first hit. Entrants in [immediate]
@@ -129,7 +137,10 @@ object AltSources {
                     }
                     pending.remove(done)
                     val hit = done.await()
-                    if (hit != null) return@withTimeoutOrNull hit
+                    if (hit != null) {
+                        if (isWebUrl(hit.url)) return@withTimeoutOrNull hit
+                        log("race ${hit.source}: refused non-web url")
+                    }
                 }
                 null
             }
@@ -223,7 +234,7 @@ object AltSources {
                         ?.toIntOrNull() ?: 0
                     kbps to link
                 }
-                .filter { it.second.startsWith("http") }
+                .filter { isWebUrl(it.second) }
                 .sortedBy { it.first }
             if (urls.isEmpty()) continue
             val chosen = urls.lastOrNull { it.first <= maxKbps } ?: urls.first()
@@ -388,7 +399,7 @@ object AltSources {
                     val url = row.s("url") ?: return@mapNotNull null
                     Triple(url, (row.i("bitrate") ?: 0) / 1000, row.s("mimeType").orEmpty())
                 }
-                .filter { it.first.startsWith("http") }
+                .filter { isWebUrl(it.first) }
                 .sortedBy { it.second }
             if (audio.isEmpty()) continue
             val chosen = audio.lastOrNull { it.second <= maxKbps } ?: audio.first()

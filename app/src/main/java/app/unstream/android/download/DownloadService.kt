@@ -49,7 +49,7 @@ class DownloadService : Service() {
 
     private val persian: Boolean
         get() = getSharedPreferences("settings_mirror", Context.MODE_PRIVATE)
-            .getString("language", "FA") != "EN"
+            .getString("language", "EN") != "EN"
 
     override fun onBind(intent: Intent?): IBinder? = null
 

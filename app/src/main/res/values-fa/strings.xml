@@ -1,2 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">سونووا</string></resources>
+<resources>
+    <string name="app_name">سونووا</string>
+    <string name="shortcut_recognize_short">شناسایی</string>
+    <string name="shortcut_recognize_long">شناسایی آهنگ</string>
+    <string name="shortcut_radio_short">رادیو</string>
+    <string name="shortcut_radio_long">باز کردن رادیو</string>
+    <string name="shortcut_search_short">جستجو</string>
+    <string name="shortcut_search_long">جستجوی موسیقی</string>
+</resources>

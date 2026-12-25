@@ -37,7 +37,8 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.all { it.jvmArgs("-Djava.net.preferIPv4Stack=true") } }
     packaging {
-        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES")
+        // Keep third-party license notices (AL2.0, LGPL2.1, DEPENDENCIES)
+        // in the APK as required by the bundled libraries' terms.
         jniLibs.useLegacyPackaging = true
     }
 }

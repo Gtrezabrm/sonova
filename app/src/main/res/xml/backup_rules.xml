@@ -4,6 +4,14 @@
     <exclude domain="database" path="unstream.db-journal" />
     <exclude domain="database" path="unstream.db-wal" />
     <exclude domain="database" path="unstream.db-shm" />
+    <!-- Credentials, session shortcuts and logs never leave the device. -->
     <exclude domain="sharedpref" path="soundcloud.xml" />
+    <exclude domain="sharedpref" path="innertube.xml" />
+    <exclude domain="sharedpref" path="unstream_diag.xml" />
+    <exclude domain="sharedpref" path="unstream_ytdlp.xml" />
+    <!-- Ephemeral state: queue, downloads, play stats. -->
+    <exclude domain="sharedpref" path="player.xml" />
+    <exclude domain="sharedpref" path="downloads.xml" />
+    <exclude domain="sharedpref" path="track_stats.xml" />
     <exclude domain="file" path="datastore/" />
 </full-backup-content>

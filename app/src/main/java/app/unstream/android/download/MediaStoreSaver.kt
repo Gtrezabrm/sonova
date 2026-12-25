@@ -92,25 +92,32 @@ class MediaStoreSaver(context: Context) {
             val done = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
-            resolver.update(uri, done, null, null)
+            // If finalize fails the row stays pending and invisible to
+            // other apps: treat it as a failed save and roll it back.
+            val updated = resolver.update(uri, done, null, null)
+            if (updated <= 0) throw IOException("Could not finalize $fileName in MediaStore")
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
-        // MediaStore may have renamed on a name clash. Read the real name back.
-        var realName = fileName
-        resolver.query(
-            uri,
-            arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.MediaColumns.DATA),
-            null, null, null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                cursor.getString(0)?.let { realName = it }
-                val path = cursor.getString(1)
-                return SavedFile(uri.toString(), path, realName)
+        // MediaStore may have renamed on a name clash. Read the real name
+        // back, but never fail the save because a metadata query failed
+        // after the file is already committed and visible.
+        val queried = runCatching {
+            resolver.query(
+                uri,
+                arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.MediaColumns.DATA),
+                null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val realName = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: fileName
+                    SavedFile(uri.toString(), cursor.getString(1), realName)
+                } else {
+                    null
+                }
             }
-        }
-        return SavedFile(uri.toString(), null, realName)
+        }.getOrNull()
+        return queried ?: SavedFile(uri.toString(), null, fileName)
     }
 
     private fun saveLegacy(source: File, fileName: String): SavedFile {

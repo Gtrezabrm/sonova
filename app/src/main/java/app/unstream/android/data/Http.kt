@@ -10,8 +10,10 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.dnsoverhttps.DnsOverHttps
 import java.net.InetAddress
@@ -108,6 +110,67 @@ class HttpClient(private val proxy: java.net.Proxy? = null) {
             header("Accept-Language", "en-US,en;q=0.9")
             headers.forEach { (k, v) -> header(k, v) }
         }.build()
+        val call = client.newCall(request)
+        call.timeout().timeout(timeoutSec, TimeUnit.SECONDS)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val body = response.body?.let { readCapped(it, MAX_BODY_BYTES) }
+                            ?.toString(Charsets.UTF_8).orEmpty()
+                        if (cont.isActive) cont.resume(HttpResult(response.code, body))
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    } finally {
+                        response.close()
+                    }
+                }
+            })
+        }
+    }
+
+    /**
+     * POST a JSON body. Uses the same DNS-over-HTTPS fallback as [get], so
+     * services behind a filtered resolver stay reachable. Headers override
+     * the defaults, which lets the recognition client present its own
+     * Android client identity.
+     */
+    suspend fun postJson(
+        url: HttpUrl,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Long = 35,
+    ): HttpResult {
+        fun buildRequest(): Request = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .apply {
+                headers.forEach { (k, v) -> header(k, v) }
+                if (headers.keys.none { it.equals("Accept", ignoreCase = true) }) {
+                    header("Accept", "application/json")
+                }
+            }
+            .build()
+        try {
+            return executePost(okHttp, buildRequest(), timeoutSec)
+        } catch (e: java.net.UnknownHostException) {
+            delay(200)
+            return executePost(dohClient, buildRequest(), timeoutSec)
+        } catch (e: IOException) {
+            return executePost(dohClient, buildRequest(), timeoutSec)
+        }
+    }
+
+    private suspend fun executePost(
+        client: OkHttpClient,
+        request: Request,
+        timeoutSec: Long,
+    ): HttpResult {
         val call = client.newCall(request)
         call.timeout().timeout(timeoutSec, TimeUnit.SECONDS)
         return suspendCancellableCoroutine { cont ->

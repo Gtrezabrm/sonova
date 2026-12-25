@@ -2,7 +2,7 @@ package app.unstream.android.core
 
 import androidx.compose.runtime.Immutable
 
-enum class Source { SPOTIFY, DEEZER, APPLE, SOUNDCLOUD, YOUTUBE, LOCAL }
+enum class Source { SPOTIFY, DEEZER, APPLE, SOUNDCLOUD, YOUTUBE, LOCAL, RADIO }
 
 @Immutable
 data class Track(
@@ -29,6 +29,7 @@ data class Track(
             .joinToString(if (persian) "\u060C " else ", ")
     val query: String get() = (artists.joinToString(" ") + " " + title).trim()
     val isLocal: Boolean get() = localUri != null
+    val isRadio: Boolean get() = source == Source.RADIO
 }
 
 @Immutable
@@ -67,6 +68,13 @@ data class SearchResults(
     /** True while slower providers are still running and this is an
      *  early partial result set. */
     val isPartial: Boolean = false,
+)
+
+/** Songs and artists that can seed a Spotify-style radio station. */
+@Immutable
+data class RadioSearchResults(
+    val artists: List<CollectionInfo> = emptyList(),
+    val tracks: List<Track> = emptyList(),
 )
 
 enum class Quality(val kbps: Int?, val label: String) {

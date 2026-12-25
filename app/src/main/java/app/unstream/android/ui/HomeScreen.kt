@@ -31,7 +31,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -75,6 +80,10 @@ fun HomeScreen(
     isPlaying: Boolean,
     sharedInput: String?,
     onSharedConsumed: () -> Unit,
+    onOpenRecognition: () -> Unit = {},
+    onOpenRadio: () -> Unit = {},
+    recognitionSearch: String? = null,
+    onRecognitionSearchConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
@@ -90,6 +99,8 @@ fun HomeScreen(
     var sourceFilter by rememberSaveable { mutableStateOf<Source?>(null) }
     var category by rememberSaveable { mutableStateOf(SearchCategory.ALL) }
     val clipboard = LocalClipboardManager.current
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     fun submitSearch(input: String) {
         category = SearchCategory.ALL
         viewModel.submit(input)
@@ -104,18 +115,32 @@ fun HomeScreen(
         }
     }
 
+    // A recognized song moves here: prefill and search it, or with an
+    // empty query just open the keyboard so the user can type a name.
+    LaunchedEffect(recognitionSearch) {
+        val input = recognitionSearch ?: return@LaunchedEffect
+        onRecognitionSearchConsumed()
+        if (input.isBlank()) {
+            runCatching { searchFocus.requestFocus() }
+            keyboard?.show()
+        } else {
+            query = input
+            submitSearch(input)
+        }
+    }
+
     val showHero = state is SearchUiState.Idle || state is SearchUiState.Failed
 
     LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "hero") {
             Column(
                 Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 26.dp, bottom = 18.dp),
+                    .padding(horizontal = 20.dp).padding(top = 26.dp, bottom = 14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SonovaLogo(44.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
+                    SonovaLogo(48.dp)
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(s.appName, style = MaterialTheme.typography.titleLarge)
                         Text(
                             "LOOMDEV by Mehdi Rajabi",
@@ -127,33 +152,46 @@ fun HomeScreen(
                 if (showHero) {
                     // Full hero on first run, compact once there is history.
                     val firstRun = recent.isEmpty()
-                    Spacer(Modifier.height(if (firstRun) 22.dp else 14.dp))
+                    Spacer(Modifier.height(if (firstRun) 20.dp else 14.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        ),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(6.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                s.heroKicker,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         s.heroTitle,
                         style = if (firstRun) MaterialTheme.typography.displayMedium
                         else MaterialTheme.typography.headlineLarge,
                     )
                     if (firstRun) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             s.heroBlurb, style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.height(18.dp))
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(Source.SPOTIFY, Source.YOUTUBE, Source.SOUNDCLOUD, Source.DEEZER, Source.APPLE)
-                            .forEach { source ->
-                                ServiceChip(source, selected = sourceFilter == source) {
-                                    sourceFilter = if (sourceFilter == source) null else source
-                                }
-                            }
-                    }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 SearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -170,7 +208,44 @@ fun HomeScreen(
                         }
                     },
                     onClear = { query = ""; viewModel.resetToIdle() },
+                    focusRequester = searchFocus,
                 )
+                if (showHero) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DiscoverActionCard(
+                            icon = Icons.Filled.Mic,
+                            title = s.recognize,
+                            subtitle = s.recognizeSubtitle,
+                            colors = listOf(Color(0xFF6D4AC8), Color(0xFFE85D9E)),
+                            onClick = onOpenRecognition,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DiscoverActionCard(
+                            icon = Icons.Filled.Radio,
+                            title = s.radio,
+                            subtitle = s.radioSubtitle,
+                            colors = listOf(Color(0xFF0B7A6E), Color(0xFF2FC4B2)),
+                            onClick = onOpenRadio,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(Source.SPOTIFY, Source.YOUTUBE, Source.SOUNDCLOUD, Source.DEEZER, Source.APPLE)
+                            .forEach { source ->
+                                ServiceChip(source, selected = sourceFilter == source) {
+                                    sourceFilter = if (sourceFilter == source) null else source
+                                }
+                            }
+                    }
+                }
             }
         }
 
@@ -707,6 +782,7 @@ private fun SearchField(
     onSubmit: () -> Unit,
     onPaste: () -> Unit,
     onClear: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     val s = LocalStrings.current
     Surface(
@@ -730,7 +806,10 @@ private fun SearchField(
             TextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).then(
+                    if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                    else Modifier,
+                ),
                 placeholder = {
                     Text(s.searchHint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },

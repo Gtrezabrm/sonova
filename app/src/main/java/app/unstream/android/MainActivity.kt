@@ -14,6 +14,7 @@ import app.unstream.android.ui.extractUrl
 class MainActivity : ComponentActivity() {
 
     private var sharedInput by mutableStateOf<String?>(null)
+    private var shortcut by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,11 +23,14 @@ class MainActivity : ComponentActivity() {
         // config change does not resubmit the same link.
         if (savedInstanceState == null) {
             sharedInput = extractSharedText(intent)
+            shortcut = extractShortcut(intent)
         }
         setContent {
             AppRoot(
                 sharedInput = sharedInput,
                 onSharedConsumed = { sharedInput = null },
+                shortcut = shortcut,
+                onShortcutConsumed = { shortcut = null },
             )
         }
     }
@@ -35,6 +39,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractSharedText(intent)?.let { sharedInput = it }
+        extractShortcut(intent)?.let { shortcut = it }
+    }
+
+    private fun extractShortcut(intent: Intent?): String? = when (intent?.action) {
+        ACTION_RECOGNIZE -> "recognize"
+        ACTION_RADIO -> "radio"
+        ACTION_SEARCH -> "search"
+        else -> null
     }
 
     private fun extractSharedText(intent: Intent?): String? {
@@ -44,5 +56,11 @@ class MainActivity : ComponentActivity() {
             ?.takeIf { it.isNotEmpty() } ?: return null
         // Shares usually wrap the link in a sentence. Keep the link only.
         return extractUrl(text) ?: text.take(120)
+    }
+
+    companion object {
+        const val ACTION_RECOGNIZE = "app.unstream.android.action.RECOGNIZE"
+        const val ACTION_RADIO = "app.unstream.android.action.RADIO"
+        const val ACTION_SEARCH = "app.unstream.android.action.SEARCH"
     }
 }

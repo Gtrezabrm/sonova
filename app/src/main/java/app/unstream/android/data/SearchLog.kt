@@ -22,6 +22,15 @@ object SearchLog {
         }
     }
 
+    fun clear(context: Context) {
+        lastReport = null
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove(KEY).apply()
+        }
+    }
+
     fun read(context: Context): String? {
         lastReport?.let { return it }
         return runCatching {

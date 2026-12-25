@@ -1,51 +1,84 @@
 package app.unstream.android.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,311 +87,726 @@ import app.unstream.android.core.AppLanguage
 import app.unstream.android.core.Quality
 import app.unstream.android.core.ThemeMode
 import app.unstream.android.core.ThemePalette
+import app.unstream.android.player.AudioEffects
+import app.unstream.android.player.EqPreset
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onToast: (String) -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.refreshVersion() }
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val s = LocalStrings.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val ytDlpVersion by viewModel.ytDlpVersion.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val probes by viewModel.probes.collectAsStateWithLifecycle()
     val probing by viewModel.probing.collectAsStateWithLifecycle()
     val crashReport by viewModel.crashReport.collectAsStateWithLifecycle()
+    val playReport by viewModel.playReport.collectAsStateWithLifecycle()
+    val searchReport by viewModel.searchReport.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val effects by AudioEffects.state.collectAsStateWithLifecycle()
+    var showLicenses by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshVersion()
+        viewModel.refreshReports()
+        viewModel.refreshStorage()
+    }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
-    ) {
-        item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 16.dp),
-            ) {
-                Text(s.settings, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(4.dp))
-                Text(s.settingsHint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        item(key = "group-groupPlayback") { GroupHeader(Icons.Filled.PlayArrow, s.groupPlayback) }
-
-        item(key = "offline") {
-            SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(s.theme, style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(3.dp))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 40.dp),
+        ) {
+            item(key = "header") {
+                Column(
+                    Modifier.fillMaxWidth().background(headerBrush())
+                        .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 18.dp),
+                ) {
                     Text(
-                        "Midnight Gold is the house theme. Pick any palette, it applies everywhere and stays saved.",
-                        style = MaterialTheme.typography.bodySmall,
+                        s.settings, style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        s.settingsHint, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    val palettes = listOf(
-                        ThemePalette.MIDNIGHT_GOLD to "Midnight Gold",
-                        ThemePalette.ROYAL_PURPLE to "Royal Purple",
-                        ThemePalette.OCEAN_SAPPHIRE to "Ocean Sapphire",
-                        ThemePalette.ROSE_QUARTZ to "Rose Quartz",
-                        ThemePalette.EMERALD to "Emerald",
-                        ThemePalette.LIGHT_IVORY to "Light Ivory",
-                    )
-                    palettes.chunked(2).forEach { rowPalettes ->
+                }
+            }
+
+            // Quick jump chips. Indices match the item order below; keep
+            // them in sync when adding or removing sections.
+            item(key = "quick-nav") {
+                val sections = listOf(
+                    Triple(Icons.Filled.Palette, s.groupAppearance, 2),
+                    Triple(Icons.Filled.PlayArrow, s.groupPlayback, 5),
+                    Triple(Icons.Filled.Language, s.language, 10),
+                    Triple(Icons.Filled.Storage, s.groupStorage, 12),
+                    Triple(Icons.Filled.Download, s.groupDownloads, 15),
+                    Triple(Icons.Filled.Info, s.about, 18),
+                    Triple(Icons.Filled.BugReport, s.groupDiagnostics, 20),
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    sections.forEach { (icon, label, index) ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            ),
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                                scope.launch { listState.animateScrollToItem(index) }
+                            },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    icon, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    label, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Appearance
+            // ---------------------------------------------------------------
+            item(key = "group-appearance") {
+                GroupHeader(Icons.Filled.Palette, s.groupAppearance, s.settingsAppearanceHint)
+            }
+
+            item(key = "theme-mode") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(s.theme, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            s.themeHint, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            rowPalettes.forEach { (palette, label) ->
-                                PaletteCard(
+                            listOf(
+                                ThemeMode.SYSTEM to s.themeSystem,
+                                ThemeMode.LIGHT to s.themeLight,
+                                ThemeMode.DARK to s.themeDark,
+                            ).forEach { (mode, label) ->
+                                Segment(
                                     label = label,
-                                    palette = palette,
-                                    selected = settings.palette == palette,
+                                    selected = settings.theme == mode,
                                     modifier = Modifier.weight(1f),
-                                ) { viewModel.setPalette(palette) }
+                                ) {
+                                    if (settings.theme != mode) viewModel.setTheme(mode)
+                                }
                             }
-                            if (rowPalettes.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        Spacer(Modifier.height(10.dp))
                     }
                 }
             }
-        }
 
-        item(key = "group-language") { GroupHeader(Icons.Filled.Language, s.language) }
-
-        item(key = "language") {
-            SettingsCard {
-                ChoiceRow("فارسی", selected = settings.language == AppLanguage.FA) {
-                    if (settings.language != AppLanguage.FA) {
-                        viewModel.setLanguage(AppLanguage.FA)
-                    }
-                }
-                ChoiceRow("English", selected = settings.language == AppLanguage.EN) {
-                    if (settings.language != AppLanguage.EN) {
-                        viewModel.setLanguage(AppLanguage.EN)
-                    }
-                }
-            }
-        }
-
-        item(key = "group-about") { GroupHeader(Icons.Filled.Info, s.about) }
-
-        item(key = "about") {
-            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-            SettingsCard {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SonovaLogo(72.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(s.appName, style = MaterialTheme.typography.titleLarge)
+            item(key = "palette") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(s.palette, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            "LOOMDEV by Mehdi Rajabi",
-                            style = MaterialTheme.typography.bodyMedium,
+                            s.paletteHint, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        val palettes = ThemePalette.entries.map { it to s.paletteLabel(it) }
+                        palettes.chunked(2).forEach { rowPalettes ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                rowPalettes.forEach { (palette, label) ->
+                                    PaletteCard(
+                                        label = label,
+                                        palette = palette,
+                                        selected = settings.palette == palette,
+                                        modifier = Modifier.weight(1f),
+                                    ) { viewModel.setPalette(palette) }
+                                }
+                                if (rowPalettes.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Playback
+            // ---------------------------------------------------------------
+            item(key = "group-playback") {
+                GroupHeader(Icons.Filled.PlayArrow, s.groupPlayback, s.qualitySettingHint)
+            }
+
+            item(key = "quality") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(s.quality, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            s.qualitySettingHint, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Quality.entries.forEach { quality ->
+                            ChoiceRow(
+                                label = s.qualityLabel(quality),
+                                hint = s.qualityHint(quality),
+                                selected = settings.quality == quality,
+                            ) {
+                                if (settings.quality != quality) viewModel.setQuality(quality)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "equalizer") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Equalizer, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(s.equalizer, style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    s.soundHint, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        EqPreset.entries.chunked(3).forEach { rowPresets ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowPresets.forEach { preset ->
+                                    EqChip(
+                                        label = s.eqLabel(preset),
+                                        selected = effects.eqPreset == preset,
+                                        modifier = Modifier.weight(1f),
+                                    ) { AudioEffects.setPreset(preset) }
+                                }
+                                repeat(3 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            }
+
+            item(key = "loudness") {
+                SettingsCard {
+                    SwitchRow(
+                        icon = Icons.Filled.VolumeUp,
+                        title = s.loudness,
+                        hint = s.loudnessHint,
+                        checked = effects.loudnessOn,
+                        onCheckedChange = { AudioEffects.setLoudness(it) },
+                    )
+                }
+            }
+
+            item(key = "offline") {
+                SettingsCard {
+                    SwitchRow(
+                        icon = Icons.Filled.CloudOff,
+                        title = s.offlineMode,
+                        hint = s.offlineModeHint,
+                        checked = settings.offlineMode,
+                        onCheckedChange = { viewModel.setOfflineMode(it) },
+                    )
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Language
+            // ---------------------------------------------------------------
+            item(key = "group-language") {
+                GroupHeader(Icons.Filled.Language, s.language, s.languageHint)
+            }
+
+            item(key = "language") {
+                SettingsCard {
+                    ChoiceRow("فارسی", selected = settings.language == AppLanguage.FA) {
+                        if (settings.language != AppLanguage.FA) {
+                            viewModel.setLanguage(AppLanguage.FA)
+                        }
+                    }
+                    ChoiceRow("English", selected = settings.language == AppLanguage.EN) {
+                        if (settings.language != AppLanguage.EN) {
+                            viewModel.setLanguage(AppLanguage.EN)
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Storage & data
+            // ---------------------------------------------------------------
+            item(key = "group-storage") {
+                GroupHeader(Icons.Filled.Storage, s.groupStorage, s.groupStorageHint)
+            }
+
+            item(key = "storage") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(s.appStorage, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(10.dp))
+                        val stats = storage
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StatTile(
+                                label = s.cache,
+                                value = stats?.let { formatBytes(it.cacheBytes, s) } ?: s.calculating,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatTile(
+                                label = s.appData,
+                                value = stats?.let { formatBytes(it.dataBytes, s) } ?: s.calculating,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatTile(
+                                label = s.downloadedTracks,
+                                value = stats?.let { s.n(it.downloadedTracks) } ?: s.calculating,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        TonalActionButton(
+                            s.clearCache, Icons.Filled.CleaningServices, Modifier.fillMaxWidth(),
+                        ) {
+                            viewModel.clearCache { freed ->
+                                onToast(
+                                    if (freed > 0) "${s.cacheCleared} · ${formatBytes(freed, s)}"
+                                    else s.cacheCleared,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            s.clearCacheHint, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                InfoRow(
-                    Icons.Filled.Info,
-                    "${s.appName} · ${s.version} ${s.versionText(BuildConfig.VERSION_NAME)}",
-                    s.aboutBody,
-                ) {
-                    clipboard.setText(
-                        androidx.compose.ui.text.AnnotatedString(
-                            "Sonova ${BuildConfig.VERSION_NAME} by Mehdi Rajabi, " +
-                                "LOOMDEV by Mehdi Rajabi, yt-dlp " +
-                                (ytDlpVersion ?: "unknown"),
-                        ),
-                    )
-                    onToast(s.copied)
-                }
-                InfoRow(
-                    Icons.Filled.LibraryMusic,
-                    "Mehdi Rajabi",
-                    "LOOMDEV by Mehdi Rajabi",
-                )
-                InfoRow(
-                    Icons.Filled.Info,
-                    "GitHub",
-                    "github.com/sudoRmMyLife/sonova",
-                ) {
-                    runCatching {
-                        uriHandler.openUri("https://github.com/sudoRmMyLife/sonova")
-                    }
-                }
-                InfoRow(
-                    Icons.Filled.Info,
-                    "License",
-                    "MIT. Based on Unstream by Amirali Beigi, unofficial Android build.",
-                )
             }
-        }
-        item(key = "group-groupDiagnostics") { GroupHeader(Icons.Filled.BugReport, s.groupDiagnostics, s.diagnosticsHint) }
 
-        item(key = "connection") {
-            SectionHeader(s.connectionTest)
-            SettingsCard {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text(
-                        s.connectionTestHint, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    if (probing) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(s.testingConnection, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    } else {
-                        TonalActionButton(
-                            s.runConnectionTest, Icons.Filled.Refresh, Modifier.fillMaxWidth(),
-                        ) { viewModel.runConnectionTest() }
+            item(key = "history-data") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(s.historyAndData, style = MaterialTheme.typography.titleSmall)
                     }
-                    val results = probes
-                    if (!results.isNullOrEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        results.forEach { probe ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Box(
-                                    Modifier.padding(top = 5.dp).size(9.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (probe.ok) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.error,
-                                        ),
+                    ActionRow(
+                        Icons.Filled.Search, s.clearSearchHistory, s.clearSearchHistoryHint,
+                    ) {
+                        viewModel.clearSearchHistory()
+                        onToast(s.searchHistoryCleared)
+                    }
+                    ActionRow(
+                        Icons.Filled.Mic, s.clearRecognitionHistory, s.clearRecognitionHistoryHint,
+                    ) {
+                        viewModel.clearRecognitionHistory()
+                        onToast(s.recognitionHistoryCleared)
+                    }
+                    ActionRow(
+                        Icons.Filled.History, s.clearListeningHistory, s.clearListeningHistoryHint,
+                    ) {
+                        viewModel.clearListeningHistory()
+                        onToast(s.listeningHistoryCleared)
+                    }
+                    ActionRow(
+                        Icons.Filled.RestartAlt, s.replayOnboarding, s.replayOnboardingHint,
+                    ) { onReplayOnboarding() }
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Downloads
+            // ---------------------------------------------------------------
+            item(key = "group-downloads") {
+                GroupHeader(Icons.Filled.Download, s.groupDownloads, s.groupDownloadsHint)
+            }
+
+            item(key = "ytdlp") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.ytDlp, style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    s.ytDlpHint, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        probe.label + " · " + s.n(probe.ms) + " ms",
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    Text(
-                                        probe.host + " " + probe.detail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    ytDlpVersion?.let { s.versionText(it) } ?: s.ytDlpUnknown,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    maxLines = 1,
+                                )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        when (val state = updateState) {
+                            is YtDlpUpdateState.Running -> {
+                                Spacer(Modifier.height(12.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(s.updating, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            is YtDlpUpdateState.Done -> {
+                                Spacer(Modifier.height(12.dp))
+                                StatusLine(
+                                    Icons.Filled.Check,
+                                    "${s.updated} · ${s.versionText(state.version)}",
+                                    MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            is YtDlpUpdateState.Failed -> {
+                                Spacer(Modifier.height(12.dp))
+                                StatusLine(
+                                    Icons.Filled.ErrorOutline,
+                                    "${s.updateFailed} (${state.detail})",
+                                    MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            is YtDlpUpdateState.Blocked -> {
+                                Spacer(Modifier.height(12.dp))
+                                StatusLine(
+                                    Icons.Filled.Info, s.updateBlocked,
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            else -> Unit
+                        }
+                        if (updateState != YtDlpUpdateState.Running) {
+                            Spacer(Modifier.height(12.dp))
+                            TonalActionButton(
+                                s.updateYtDlp, Icons.Filled.SystemUpdate, Modifier.fillMaxWidth(),
+                            ) { viewModel.updateYtDlp() }
+                        }
+                    }
+                }
+            }
+
+            item(key = "download-folder") {
+                SettingsCard {
+                    InfoRow(Icons.Filled.Folder, s.downloadFolder, s.downloadFolderHint)
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // About
+            // ---------------------------------------------------------------
+            item(key = "group-about") {
+                GroupHeader(Icons.Filled.Info, s.about, s.groupAboutHint)
+            }
+
+            item(key = "about") {
+                SettingsCard {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SonovaLogo(72.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(s.appName, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "LOOMDEV by Mehdi Rajabi",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    InfoRow(
+                        Icons.Filled.Info,
+                        "${s.appName} · ${s.version} ${s.versionText(BuildConfig.VERSION_NAME)}",
+                        s.aboutBody,
+                    ) {
+                        clipboard.setText(
+                            AnnotatedString(
+                                "Sonova ${BuildConfig.VERSION_NAME} by Mehdi Rajabi, " +
+                                    "LOOMDEV by Mehdi Rajabi, yt-dlp " +
+                                    (ytDlpVersion ?: "unknown"),
+                            ),
+                        )
+                        onToast(s.copied)
+                    }
+                    InfoRow(
+                        Icons.Filled.LibraryMusic,
+                        "Mehdi Rajabi",
+                        "LOOMDEV by Mehdi Rajabi",
+                    )
+                    InfoRow(
+                        Icons.Filled.Info,
+                        "GitHub",
+                        "github.com/sudoRmMyLife/sonova",
+                    ) {
+                        runCatching {
+                            uriHandler.openUri("https://github.com/sudoRmMyLife/sonova")
+                        }
+                    }
+                    InfoRow(
+                        Icons.Filled.Info,
+                        s.licenses,
+                        "MIT · Apache 2.0 · GPL 3.0 · LGPL 3.0",
+                    ) { showLicenses = true }
+                    InfoRow(
+                        Icons.Filled.Share,
+                        s.share,
+                        "github.com/sudoRmMyLife/sonova",
+                    ) {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                android.content.Intent.EXTRA_TEXT,
+                                "Sonova — https://github.com/sudoRmMyLife/sonova",
+                            )
+                        }
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent.createChooser(intent, s.share),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------
+            // Diagnostics
+            // ---------------------------------------------------------------
+            item(key = "group-diagnostics") {
+                GroupHeader(Icons.Filled.BugReport, s.groupDiagnostics, s.diagnosticsHint)
+            }
+
+            item(key = "connection") {
+                SectionHeader(s.connectionTest)
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text(
+                            s.connectionTestHint, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        if (probing) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(s.testingConnection, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else {
+                            TonalActionButton(
+                                s.runConnectionTest, Icons.Filled.Refresh, Modifier.fillMaxWidth(),
+                            ) { viewModel.runConnectionTest() }
+                        }
+                        val results = probes
+                        if (!results.isNullOrEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            results.forEach { probe ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Box(
+                                        Modifier.padding(top = 5.dp).size(9.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (probe.ok) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.error,
+                                            ),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            probe.label + " · " + s.n(probe.ms) + " ms",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            probe.host + " " + probe.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            TonalActionButton(
+                                s.copyReport, Icons.Filled.ContentCopy, Modifier.fillMaxWidth(),
+                            ) {
+                                clipboard.setText(
+                                    AnnotatedString(
+                                        results.joinToString("\n") { probe ->
+                                            (if (probe.ok) "OK " else "FAIL ") +
+                                                probe.label + " " + probe.host + " " +
+                                                probe.ms + "ms " + probe.detail
+                                        },
+                                    ),
+                                )
+                                onToast(s.copied)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "diagnostics-actions") {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                         TonalActionButton(
-                            s.copyReport, Icons.Filled.Check, Modifier.fillMaxWidth(),
+                            s.copyAllDiagnostics, Icons.Filled.ContentCopy, Modifier.fillMaxWidth(),
                         ) {
-                            clipboard.setText(
-                                androidx.compose.ui.text.AnnotatedString(
-                                    results.joinToString("\n") { probe ->
+                            val all = buildString {
+                                appendLine(
+                                    "Sonova ${BuildConfig.VERSION_NAME} · yt-dlp " +
+                                        (ytDlpVersion ?: "unknown"),
+                                )
+                                appendLine()
+                                appendLine("== Connection test ==")
+                                appendLine(
+                                    probes?.joinToString("\n") { probe ->
                                         (if (probe.ok) "OK " else "FAIL ") +
                                             probe.label + " " + probe.host + " " +
                                             probe.ms + "ms " + probe.detail
-                                    },
-                                ),
-                            )
-                            onToast(s.copied)
-                        }
-                    }
-                }
-            }
-        }
-
-        val playReport = viewModel.lastPlayReport()
-        run {
-            item(key = "playReport") {
-                SectionHeader(s.lastPlayReport)
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(
-                            playReport ?: s.noReportYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 6,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TonalActionButton(
-                            s.copyReport, Icons.Filled.Check, Modifier.fillMaxWidth(),
-                        ) {
-                            clipboard.setText(
-                                androidx.compose.ui.text.AnnotatedString(playReport ?: s.noReportYet),
-                            )
-                            onToast(s.copied)
-                        }
-                    }
-                }
-            }
-        }
-
-        val searchReport = viewModel.lastSearchReport()
-        run {
-            item(key = "searchReport") {
-                SectionHeader(s.lastSearchReport)
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(
-                            searchReport ?: s.noReportYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 6,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TonalActionButton(
-                            s.copyReport, Icons.Filled.Check, Modifier.fillMaxWidth(),
-                        ) {
-                            clipboard.setText(
-                                androidx.compose.ui.text.AnnotatedString(searchReport ?: s.noReportYet),
-                            )
-                            onToast(s.copied)
-                        }
-                    }
-                }
-            }
-        }
-
-        val crash = crashReport
-        run {
-            item(key = "crashReport") {
-                SectionHeader(s.lastCrashReport)
-                SettingsCard {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(
-                            crash ?: s.noReportYet,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 6,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TonalActionButton(
-                            s.copyReport, Icons.Filled.Check, Modifier.fillMaxWidth(),
-                        ) {
-                            clipboard.setText(
-                                androidx.compose.ui.text.AnnotatedString(crash ?: s.noReportYet),
-                            )
+                                    } ?: "(not run)",
+                                )
+                                appendLine()
+                                appendLine("== Last play report ==")
+                                appendLine(playReport ?: "(none)")
+                                appendLine()
+                                appendLine("== Last search report ==")
+                                appendLine(searchReport ?: "(none)")
+                                appendLine()
+                                appendLine("== Last crash report ==")
+                                appendLine(crashReport ?: "(none)")
+                            }
+                            clipboard.setText(AnnotatedString(all))
                             onToast(s.copied)
                         }
                         Spacer(Modifier.height(8.dp))
                         TonalActionButton(
-                            s.clearReport, Icons.Filled.Refresh, Modifier.fillMaxWidth(),
-                        ) { viewModel.clearCrashReport() }
+                            s.clearLogs, Icons.Filled.DeleteSweep, Modifier.fillMaxWidth(),
+                        ) {
+                            viewModel.clearLogs()
+                            onToast(s.logsCleared)
+                        }
                     }
                 }
             }
-        }
 
+            item(key = "playReport") {
+                ReportCard(
+                    title = s.lastPlayReport,
+                    report = playReport,
+                    emptyText = s.noReportYet,
+                    copyLabel = s.copyReport,
+                    onCopy = { text ->
+                        clipboard.setText(AnnotatedString(text))
+                        onToast(s.copied)
+                    },
+                )
+            }
+
+            item(key = "searchReport") {
+                ReportCard(
+                    title = s.lastSearchReport,
+                    report = searchReport,
+                    emptyText = s.noReportYet,
+                    copyLabel = s.copyReport,
+                    onCopy = { text ->
+                        clipboard.setText(AnnotatedString(text))
+                        onToast(s.copied)
+                    },
+                )
+            }
+
+            item(key = "crashReport") {
+                ReportCard(
+                    title = s.lastCrashReport,
+                    report = crashReport,
+                    emptyText = s.noReportYet,
+                    copyLabel = s.copyReport,
+                    onCopy = { text ->
+                        clipboard.setText(AnnotatedString(text))
+                        onToast(s.copied)
+                    },
+                    clearLabel = s.clearReport,
+                    onClear = { viewModel.clearCrashReport() },
+                )
+            }
+        }
     }
+
+    if (showLicenses) {
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text(s.licenses) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(s.licensesBody, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLicenses = false }) { Text(s.close) }
+            },
+            shape = RoundedCornerShape(24.dp),
+        )
     }
 }
 
@@ -373,18 +821,27 @@ private fun GroupHeader(icon: ImageVector, title: String, hint: String? = null) 
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            Icon(
+                icon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                title, style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
             if (hint != null) {
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    hint, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
-
 
 @Composable
 private fun PaletteCard(
@@ -439,8 +896,10 @@ private fun PaletteCard(
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
-        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(vertical = 6.dp)) { content() }
     }
@@ -457,7 +916,7 @@ private fun ChoiceRow(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
-                else androidx.compose.ui.graphics.Color.Transparent,
+                else Color.Transparent,
             )
             .semantics { role = Role.RadioButton; this.selected = selected }
             .clickable(onClick = onClick)
@@ -490,7 +949,12 @@ private fun ChoiceRow(
 }
 
 @Composable
-private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Segment(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Surface(
         modifier = modifier.heightIn(min = 44.dp)
             .semantics { role = Role.RadioButton; this.selected = selected }
@@ -504,9 +968,189 @@ private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modif
             color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun EqChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.heightIn(min = 44.dp)
+            .semantics { role = Role.RadioButton; this.selected = selected }
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (selected) null else BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        ),
+    ) {
+        Text(
+            label, style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 11.dp),
+            textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    hint: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                hint, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ActionRow(
+    icon: ImageVector,
+    title: String,
+    hint: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                hint, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    ) {
+        Text(
+            value, style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun StatusLine(icon: ImageVector, text: String, tint: Color) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(
+            icon, contentDescription = null, tint = tint,
+            modifier = Modifier.padding(top = 1.dp).size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ReportCard(
+    title: String,
+    report: String?,
+    emptyText: String,
+    copyLabel: String,
+    onCopy: (String) -> Unit,
+    clearLabel: String? = null,
+    onClear: (() -> Unit)? = null,
+) {
+    SectionHeader(title)
+    SettingsCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(
+                report ?: emptyText,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 6,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(10.dp))
+            TonalActionButton(copyLabel, Icons.Filled.ContentCopy, Modifier.fillMaxWidth()) {
+                onCopy(report ?: emptyText)
+            }
+            if (clearLabel != null && onClear != null) {
+                Spacer(Modifier.height(8.dp))
+                TonalActionButton(clearLabel, Icons.Filled.Refresh, Modifier.fillMaxWidth()) {
+                    onClear()
+                }
+            }
+        }
     }
 }
 
@@ -529,6 +1173,32 @@ private fun InfoRow(
                 body, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (onClick != null) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp).size(20.dp),
+            )
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long, s: Strings): String {
+    val kb = 1024.0
+    return when {
+        bytes < kb -> if (s.fa) "${s.n(bytes)} بایت" else "${s.n(bytes)} B"
+        bytes < kb * kb -> {
+            val value = s.n("%.0f".format(bytes / kb))
+            if (s.fa) "$value کیلوبایت" else "$value KB"
+        }
+        bytes < kb * kb * kb -> {
+            val value = s.n("%.1f".format(bytes / (kb * kb)))
+            if (s.fa) "$value مگابایت" else "$value MB"
+        }
+        else -> {
+            val value = s.n("%.2f".format(bytes / (kb * kb * kb)))
+            if (s.fa) "$value گیگابایت" else "$value GB"
         }
     }
 }

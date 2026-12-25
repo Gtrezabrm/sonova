@@ -40,7 +40,10 @@ class LyricsFetcher(private val http: HttpClient) {
     /** Typed result so absent and unreachable never collapse into one. */
     suspend fun outcome(track: Track): LyricsOutcome {
         val artist = track.artistLine
-        val key = squash("$artist - ${track.title}")
+        // Duration disambiguates live/radio edits of the same song, and the
+        // source keeps a radio station's placeholder title out of the cache.
+        val duration = track.durationSec?.takeIf { it > 0 }?.let { "|$it" }.orEmpty()
+        val key = squash("${track.source.name}:$artist - ${track.title}$duration")
         synchronized(cache) {
             cache[key]?.let { entry ->
                 val age = System.currentTimeMillis() - entry.atMs

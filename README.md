@@ -23,9 +23,24 @@ lyrics in the tags.
   agreement, so empty same-name accounts sink.
 - Smart home with trending chart, new releases and a daily mix from your local
   taste. Artist pages carry top tracks, discography and similar artists, with
-  one-tap download of all top tracks. Radio from any track, batch downloads
-  with pause, resume, cancel and retry, offline mode, listening stats,
-  duplicate finder and playlist export as M3U.
+  one-tap download of all top tracks. Batch downloads with pause, resume,
+  cancel and retry, offline mode, listening stats, duplicate finder and
+  playlist export as M3U.
+- Identify music playing around you: a Shazam-style recognizer records a short
+  clip, builds the DejaVu audio signature on device and uploads only that
+  signature (never the audio). Recognition history is kept locally and can be
+  replayed from the player.
+- Spotify-style radio: start a station from any song, artist or genre seed,
+  with continuous tracks, live lyrics and a queue you can control. The Live
+  radio tab streams thousands of stations from Radio Browser with ICY
+  now-playing metadata and synced lyrics.
+- Redesigned Settings: appearance (theme mode + six palettes), playback
+  (quality, six equalizer presets, loudness, offline mode), language, storage
+  and data tools (cache size, clear cache, clear search/recognition/listening
+  history, replay welcome tour), yt-dlp updates, About/licenses and
+  diagnostics (connection test, copy/clear reports).
+- Launcher shortcuts: long-press the app icon to jump straight into Identify,
+  Radio or Search.
 - Paste a track, album or playlist link from Spotify, Deezer, Apple Music, YouTube
   or SoundCloud.
 - Downloads at 128, 192 or 320 kbps mp3, or the original stream, tagged with cover
@@ -52,14 +67,16 @@ All versions are on the Releases page. This app is not on Google Play.
 
 Requires JDK 17 or newer and the Android SDK (platform 35, build-tools 35).
 
-The font files and the Gradle wrapper jar are binary, so they are fetched once
-instead of stored in git:
+The font files, the yt-dlp zipapp and the Gradle wrapper jar are binary, so
+they are fetched once instead of stored in git. Downloads are verified against
+pinned SHA-256 checksums:
 
-    ./scripts/fetch-assets.sh
-    ./gradlew assembleDebug
+    sh scripts/fetch-assets.sh
+    ./gradlew testDebugUnitTest assembleDebug
 
 If you already have Gradle 8.14 installed, `gradle wrapper` also restores the
-wrapper jar.
+wrapper jar. Pull requests and pushes run the same tests and debug build in
+GitHub Actions (.github/workflows/ci.yml).
 
 ## Credits
 
@@ -73,5 +90,11 @@ See NOTICE for the full list.
 
 ## License
 
-MIT. The original Unstream copyright notice is preserved in LICENSE alongside the
-copyright for this Android port.
+MIT for the app's own source code. The original Unstream copyright notice is
+preserved in LICENSE alongside the copyright for this Android port.
+
+The music recognition module is a clean-room Kotlin port of GPL-3.0 open-source
+implementations (Metrolist, Flow, Echo Music and SongRec) and is distributed
+under GPL-3.0; see licenses/GPL-3.0.txt. Licenses for every bundled third-party
+component are also listed in NOTICE and inside the app (Settings → Open source
+licenses).

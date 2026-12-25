@@ -2,6 +2,7 @@ package app.unstream.android.data
 
 import android.content.Context
 import app.unstream.android.core.CollectionInfo
+import app.unstream.android.core.RadioSearchResults
 import app.unstream.android.core.Source
 import app.unstream.android.core.Track
 import kotlinx.coroutines.CancellationException
@@ -25,6 +26,7 @@ data class SearchItem(
             Source.APPLE -> "itunes"
             Source.SOUNDCLOUD -> "soundcloud"
             Source.YOUTUBE -> "youtube"
+            Source.RADIO -> "radio"
             else -> "other"
         }
 }
@@ -276,13 +278,105 @@ class DeezerProvider(private val http: HttpClient) {
         tracks.await() + albums.await() + artists.await()
     }
 
-    /** Artist radio tracks from Deezer. */
-    suspend fun artistRadio(artistId: String): List<Track> =
+    /** Artist radio tracks from Deezer: similar artists, endless-mix length. */
+    suspend fun artistRadio(artistId: String, limit: Int = 50): List<Track> =
         catching {
-            get("/artist/$artistId/radio", mapOf("limit" to "30"))
+            get("/artist/$artistId/radio", mapOf("limit" to limit.coerceIn(1, 60).toString()))
                 .arr("data")?.objects().orEmpty()
                 .mapIndexed { idx, row -> mapTrack(row, position = idx + 1) }
         }.getOrDefault(emptyList())
+
+    suspend fun searchArtistId(name: String): String? {
+        val q = name.trim()
+        if (q.isEmpty()) return null
+        return catching {
+            get("/search/artist", mapOf("q" to q, "limit" to "1"))
+                .arr("data")?.objects()?.firstOrNull()?.l("id")?.toString()
+        }.getOrNull()
+    }
+
+    suspend fun trackArtistId(trackId: String): String? =
+        catching { get("/track/$trackId").obj("artist")?.l("id")?.toString() }.getOrNull()
+
+    suspend fun trackArtistRadio(trackId: String): List<Track> {
+        val artistId = trackArtistId(trackId) ?: return emptyList()
+        return artistRadio(artistId)
+    }
+
+    suspend fun artistRadioByName(name: String): List<Track> {
+        val artistId = searchArtistId(name) ?: return emptyList()
+        return artistRadio(artistId)
+    }
+
+    /** Songs and artists to seed a radio station, straight from Deezer search. */
+    suspend fun radioSearch(query: String): RadioSearchResults = coroutineScope {
+        val q = query.trim()
+        if (q.isEmpty()) return@coroutineScope RadioSearchResults()
+        val artists = async {
+            catching {
+                get("/search/artist", mapOf("q" to q, "limit" to "8"))
+                    .arr("data")?.objects().orEmpty()
+                    .mapNotNull { artistItem(it).collection }
+                    .filter { it.title.isNotBlank() }
+            }.getOrDefault(emptyList())
+        }
+        val tracks = async {
+            catching {
+                get("/search/track", mapOf("q" to q, "limit" to "24"))
+                    .arr("data")?.objects().orEmpty()
+                    .mapNotNull { trackItem(it).track }
+                    .filter { it.title.isNotBlank() }
+            }.getOrDefault(emptyList())
+        }
+        RadioSearchResults(artists = artists.await(), tracks = tracks.await())
+    }
+
+    suspend fun chartArtists(limit: Int = 16): List<CollectionInfo> =
+        catching {
+            get("/chart/0/artists", mapOf("limit" to limit.coerceIn(1, 30).toString()))
+                .arr("data")?.objects().orEmpty()
+                .mapNotNull { artistItem(it).collection }
+        }.getOrDefault(emptyList())
+
+    /** Tracks for a curated genre radio station, with a chart fallback. */
+    suspend fun genreRadio(genreId: Int): List<Track> {
+        val radioId = GENRE_RADIO_IDS[genreId]
+        if (radioId != null) {
+            val tracks = catching {
+                get("/radio/$radioId/tracks", mapOf("limit" to "50"))
+                    .arr("data")?.objects().orEmpty()
+                    .mapIndexed { idx, row -> mapTrack(row, position = idx + 1) }
+            }.getOrDefault(emptyList())
+            if (tracks.isNotEmpty()) return tracks
+        }
+        return catching {
+            get("/chart/$genreId/tracks", mapOf("limit" to "40"))
+                .arr("data")?.objects().orEmpty()
+                .mapIndexed { idx, row -> mapTrack(row, position = idx + 1) }
+        }.getOrDefault(emptyList())
+    }
+
+    private companion object {
+        /** Deezer radio mix ids selected for each curated genre station. */
+        val GENRE_RADIO_IDS = mapOf(
+            132 to 31061, // Pop
+            116 to 30991, // Hip-Hop
+            152 to 30931, // Rock
+            113 to 30951, // Dance
+            165 to 30881, // R&B
+            85 to 30781,  // Indie / Alternative
+            129 to 31031, // Jazz
+            106 to 30621, // Electronic
+            98 to 30661,  // Classical
+            464 to 30901, // Metal
+            169 to 30861, // Soul & Funk
+            144 to 31091, // Reggae
+            197 to 30941, // Latin
+            84 to 36801,  // Country
+            153 to 30921, // Blues
+            466 to 42262, // Folk
+        )
+    }
 
     /** Profile, top tracks and discography in parallel. Albums are
      *  best effort: a discography failure never kills the artist page. */

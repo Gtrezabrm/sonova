@@ -85,6 +85,25 @@ class TrackStats(context: Context) {
             ?: 0L
     }
 
+    /**
+     * Forgets play counts, recently played order and resume points while
+     * keeping favorites. Used by Settings > Clear listening history.
+     */
+    @Synchronized
+    fun clearHistory() {
+        val next = _stats.value.values
+            .filter { it.favorite }
+            .associate { stat ->
+                stat.track.id to stat.copy(
+                    playCount = 0,
+                    lastPlayedAtMs = 0L,
+                    resumeMs = 0L,
+                )
+            }
+        _stats.value = next
+        persist(next)
+    }
+
     @Synchronized
     fun saveResume(track: Track, positionMs: Long) {
         val durationMs = (track.durationSec ?: 0) * 1000L

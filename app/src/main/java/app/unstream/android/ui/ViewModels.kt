@@ -2,6 +2,7 @@ package app.unstream.android.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,7 @@ import app.unstream.android.core.AppLanguage
 import app.unstream.android.core.AppSettings
 import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.DownloadJob
+import app.unstream.android.core.DownloadState
 import app.unstream.android.core.Lyrics
 import app.unstream.android.core.Playlist
 import app.unstream.android.core.Quality
@@ -20,9 +22,12 @@ import app.unstream.android.data.AppGraph
 import app.unstream.android.data.ConnectionDiagnostics
 import app.unstream.android.data.HostProbe
 import app.unstream.android.data.CrashLog
+import app.unstream.android.data.PlayLog
 import app.unstream.android.data.SearchLog
 import app.unstream.android.data.friendlyLinkError
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +58,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _recent = MutableStateFlow(loadRecent())
     val recent: StateFlow<List<String>> = _recent.asStateFlow()
 
+    // Settings can clear search history while Home is alive. Reload from
+    // the same preferences file so the chips disappear immediately.
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == KEY_RECENT) _recent.value = loadRecent()
+    }
+
     /** Set when a pasted or shared link resolves; the root opens it and clears. */
     private val _opened = MutableStateFlow<CollectionInfo?>(null)
     val opened: StateFlow<CollectionInfo?> = _opened.asStateFlow()
@@ -63,12 +74,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val chart: StateFlow<SearchResults?> = _chart.asStateFlow()
 
     init {
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         // Smart home: trending chart loads once, failures stay silent
         // and the home screen simply shows no chart sections.
         viewModelScope.launch {
             runCatching { catalog.chart() }
                 .onSuccess { if (it.tracks.isNotEmpty()) _chart.value = it }
         }
+    }
+
+    override fun onCleared() {
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        super.onCleared()
     }
 
     fun isLink(text: String): Boolean = runCatching { catalog.isSupportedUrl(text.trim()) }.getOrDefault(false)
@@ -298,6 +315,12 @@ sealed interface YtDlpUpdateState {
     data object Blocked : YtDlpUpdateState
 }
 
+data class StorageStats(
+    val cacheBytes: Long = 0L,
+    val dataBytes: Long = 0L,
+    val downloadedTracks: Int = 0,
+)
+
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val store = AppGraph.settings(app)
     private val diagnostics = ConnectionDiagnostics(AppGraph.http)
@@ -308,22 +331,119 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _probing = MutableStateFlow(false)
     val probing: StateFlow<Boolean> = _probing.asStateFlow()
 
+    private val _searchReport = MutableStateFlow(SearchLog.read(app))
+    val searchReport: StateFlow<String?> = _searchReport.asStateFlow()
+
+    private val _playReport = MutableStateFlow(PlayLog.read(app))
+    val playReport: StateFlow<String?> = _playReport.asStateFlow()
+
     /** Last search report with per-provider outcomes and stacks. */
-    fun lastSearchReport(): String? =
-        SearchLog.read(getApplication<Application>())
+    fun lastSearchReport(): String? = _searchReport.value
 
     /** Last play report with resolve steps and yt-dlp error tails. */
-    fun lastPlayReport(): String? =
-        app.unstream.android.data.PlayLog.read(getApplication<Application>())
+    fun lastPlayReport(): String? = _playReport.value
 
     private val _crashReport = MutableStateFlow(
         CrashLog.read(app),
     )
     val crashReport: StateFlow<String?> = _crashReport.asStateFlow()
 
+    private val _storage = MutableStateFlow<StorageStats?>(null)
+    val storage: StateFlow<StorageStats?> = _storage.asStateFlow()
+
+    fun refreshReports() {
+        val application = getApplication<Application>()
+        _searchReport.value = SearchLog.read(application)
+        _playReport.value = PlayLog.read(application)
+        _crashReport.value = CrashLog.read(application)
+    }
+
     fun clearCrashReport() {
         CrashLog.clear(getApplication<Application>())
         _crashReport.value = null
+    }
+
+    fun clearLogs() {
+        val application = getApplication<Application>()
+        SearchLog.clear(application)
+        PlayLog.clear(application)
+        CrashLog.clear(application)
+        _searchReport.value = null
+        _playReport.value = null
+        _crashReport.value = null
+    }
+
+    /** Cache, app data and finished download count, computed off the main thread. */
+    fun refreshStorage() {
+        viewModelScope.launch {
+            _storage.value = withContext(Dispatchers.IO) { computeStorage() }
+        }
+    }
+
+    fun clearCache(onDone: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                val application = getApplication<Application>()
+                val before = cacheBytes(application)
+                // Let Coil close its journal cleanly instead of deleting
+                // the image cache directory underneath it.
+                val imageLoader = coil.Coil.imageLoader(application)
+                runCatching { imageLoader.memoryCache?.clear() }
+                runCatching { imageLoader.diskCache?.clear() }
+                listOfNotNull(application.cacheDir, application.externalCacheDir).forEach { dir ->
+                    dir.listFiles()?.forEach { child ->
+                        // Active downloads keep their temp files in
+                        // cache/downloads; the download manager owns them.
+                        // Coil owns image_cache and has just cleared it.
+                        if (child.name != "downloads" && child.name != "image_cache") {
+                            runCatching { child.deleteRecursively() }
+                        }
+                    }
+                }
+                val after = cacheBytes(application)
+                (before - after).coerceAtLeast(0L)
+            }
+            _storage.value = withContext(Dispatchers.IO) { computeStorage() }
+            onDone(freed)
+        }
+    }
+
+    fun clearSearchHistory() {
+        getApplication<Application>()
+            .getSharedPreferences("unstream_ui", Context.MODE_PRIVATE)
+            .edit().remove("recent_searches").apply()
+    }
+
+    fun clearRecognitionHistory() {
+        AppGraph.recognition(getApplication()).clearHistory()
+    }
+
+    fun clearListeningHistory() {
+        AppGraph.stats(getApplication()).clearHistory()
+    }
+
+    private fun computeStorage(): StorageStats {
+        val application = getApplication<Application>()
+        val dataDir = application.filesDir.parentFile
+        val data = dirSize(application.filesDir) +
+            dirSize(dataDir?.let { java.io.File(it, "databases") }) +
+            dirSize(dataDir?.let { java.io.File(it, "shared_prefs") })
+        val downloaded = downloads.jobs.value.count { it.state == DownloadState.DONE }
+        return StorageStats(
+            cacheBytes = cacheBytes(application),
+            dataBytes = data,
+            downloadedTracks = downloaded,
+        )
+    }
+
+    private fun cacheBytes(application: Application): Long =
+        dirSize(application.cacheDir) + dirSize(application.externalCacheDir)
+
+    private fun dirSize(dir: java.io.File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        return runCatching {
+            dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
     }
 
     fun runConnectionTest() {
@@ -430,25 +550,53 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var loadedForId: String? = null
     private var job: Job? = null
 
-    fun loadLyrics(track: Track, force: Boolean = false) {
-        val key = track.id + "|" + track.title
+    /**
+     * Loads lyrics for [track]. For live radio the station announces the
+     * actual song over ICY: [liveArtist]/[liveTitle] then replace the
+     * station name for the lookup, while the cache key still includes the
+     * track identity and announced title so two songs never collide.
+     */
+    fun loadLyrics(
+        track: Track,
+        force: Boolean = false,
+        liveArtist: String? = null,
+        liveTitle: String? = null,
+    ) {
+        val lookup = if (!liveTitle.isNullOrBlank()) {
+            track.copy(
+                title = liveTitle,
+                artists = listOfNotNull(liveArtist?.takeIf { it.isNotBlank() }),
+                durationSec = null,
+                album = null,
+            )
+        } else {
+            track
+        }
+        val key = track.id + "|" + lookup.title + "|" +
+            lookup.artists.joinToString(",") + "|" + (lookup.durationSec ?: 0)
         if (!force && key == loadedForId && _lyrics.value !is LyricsUiState.Failed) return
         loadedForId = key
         job?.cancel()
         _lyrics.value = LyricsUiState.Loading
         job = viewModelScope.launch {
-            runCatching { catalog.lyrics(track) }
-                .onSuccess { result ->
-                    _lyrics.value = when {
-                        result == null -> LyricsUiState.Absent
-                        result.synced.isEmpty() && result.plain.isNullOrBlank() -> LyricsUiState.Absent
-                        else -> LyricsUiState.Loaded(result)
+            try {
+                _lyrics.value = when (val outcome = catalog.lyricsOutcome(lookup)) {
+                    is app.unstream.android.core.LyricsOutcome.Found -> {
+                        val lyrics = outcome.lyrics
+                        if (lyrics.synced.isEmpty() && lyrics.plain.isNullOrBlank()) {
+                            LyricsUiState.Absent
+                        } else {
+                            LyricsUiState.Loaded(lyrics)
+                        }
                     }
+                    app.unstream.android.core.LyricsOutcome.Absent -> LyricsUiState.Absent
+                    app.unstream.android.core.LyricsOutcome.Unreachable -> LyricsUiState.Failed
                 }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    _lyrics.value = LyricsUiState.Failed
-                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _lyrics.value = LyricsUiState.Failed
+            }
         }
     }
 }

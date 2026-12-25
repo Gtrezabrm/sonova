@@ -72,6 +72,8 @@ class PlayerControllerImpl(context: Context) : PlayerController {
     private var tickerJob: Job? = null
     private var sleepJob: Job? = null
     private var sleepAfterTrack = false
+    private var radioMetaJob: Job? = null
+    private var radioMetaTrackId: String? = null
 
     // Player events can briefly report the old timeline right after a
     // structural command. Within this window the local queue and index win.
@@ -151,13 +153,13 @@ class PlayerControllerImpl(context: Context) : PlayerController {
             index,
             current.positionMs,
         )
-        // Restored after process death stays paused. Only a reconnect
-        // mid-playback resumes on its own.
+        // Restored after process death stays paused without preparing:
+        // preparing would resolve streams and hit the network for a queue
+        // the user has not asked to play. toggle() prepares on demand.
         if (everConnected && current.isPlaying) {
             connected.prepare()
             connected.play()
         } else {
-            connected.prepare()
             connected.pause()
         }
     }
@@ -314,6 +316,11 @@ class PlayerControllerImpl(context: Context) : PlayerController {
             durationMs = durationMs,
             bufferedMs = player.bufferedPosition.coerceAtLeast(0L),
         )
+        val currentTrack = queue.getOrNull(index)
+        val isRadio = currentTrack?.source == Source.RADIO
+        val sameTrack = current.current?.id == currentTrack?.id
+        val liveTitle = if (isRadio && sameTrack) current.liveTitle else null
+        val liveArtist = if (isRadio && sameTrack) current.liveArtist else null
         val next = current.copy(
             queue = queue,
             index = index,
@@ -330,9 +337,62 @@ class PlayerControllerImpl(context: Context) : PlayerController {
             nextIndex = nextIndex,
             canNext = nextIndex >= 0 || repeat != RepeatMode.OFF,
             canPrevious = index > 0 || position > PREVIOUS_RESTART_THRESHOLD_MS,
+            liveTitle = liveTitle,
+            liveArtist = liveArtist,
         )
         if (next != current) _state.value = next
         updateTicker(isPlaying)
+        updateRadioMetadata()
+    }
+
+    /**
+     * While a radio station plays, follow its ICY now-playing announcements
+     * so the player, notification-adjacent UI and lyrics lookup know which
+     * song is actually on air. Reconnects quietly if the stream drops.
+     */
+    private fun updateRadioMetadata() {
+        val state = _state.value
+        val track = state.current
+        val streamUrl = track?.sourceUrl
+        val shouldPoll = track?.source == Source.RADIO && !streamUrl.isNullOrBlank() &&
+            state.isPlaying
+        if (!shouldPoll) {
+            radioMetaJob?.cancel()
+            radioMetaJob = null
+            radioMetaTrackId = null
+            return
+        }
+        if (radioMetaJob?.isActive == true && radioMetaTrackId == track.id) return
+        radioMetaJob?.cancel()
+        radioMetaTrackId = track.id
+        val stationId = track.id
+        radioMetaJob = scope.launch {
+            var failures = 0
+            while (isActive) {
+                val started = System.currentTimeMillis()
+                try {
+                    AppGraph.icy.stream(streamUrl).collect { raw ->
+                        failures = 0
+                        val parsed = app.unstream.android.data.splitIcyTitle(raw)
+                        if (parsed != null && _state.value.current?.id == stationId) {
+                            _state.update {
+                                if (it.current?.id != stationId) it
+                                else it.copy(liveTitle = parsed.title, liveArtist = parsed.artist)
+                            }
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                }
+                if (!isActive) break
+                // A healthy stream runs for minutes; ending quickly means
+                // it dropped or lacks ICY metadata. Back off to avoid
+                // hammering the station server.
+                if (System.currentTimeMillis() - started < 5_000L) failures++
+                delay((2_000L * (failures + 1).coerceAtMost(5)))
+            }
+        }
     }
 
     private fun updateTicker(playing: Boolean) {
@@ -368,7 +428,7 @@ class PlayerControllerImpl(context: Context) : PlayerController {
                     ticks++
                     if (ticks % PERSIST_EVERY_TICKS == 0) {
                         _state.update { it.copy(positionMs = position) }
-                        _state.value.current?.let {
+                        _state.value.current?.takeIf { !it.isRadio }?.let {
                             stats.saveResume(it, position)
                         }
                         persistQueue()
@@ -537,8 +597,8 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         }
         val capped = clean.subList(from, minOf(clean.size, from + MAX_QUEUE_SIZE))
         val start = (startIndex - from).coerceIn(0, capped.lastIndex)
-        // Long tracks resume where they left off.
-        val startPositionMs = stats.resumeMs(capped[start])
+        // Long tracks resume where they left off. Live radio starts fresh.
+        val startPositionMs = if (capped[start].isRadio) 0L else stats.resumeMs(capped[start])
         stats.recordPlay(capped[start])
         lastStructuralAtMs = System.currentTimeMillis()
         consecutiveErrors = 0
@@ -554,8 +614,11 @@ class PlayerControllerImpl(context: Context) : PlayerController {
                 durationMs = (capped[start].durationSec ?: 0) * 1000L,
                 errorMessage = null,
                 failedIndices = emptySet(),
+                liveTitle = null,
+                liveArtist = null,
             )
         }
+        updateRadioMetadata()
         _progress.value = PlaybackProgress(
             positionMs = startPositionMs,
             durationMs = (capped[start].durationSec ?: 0) * 1000L,
@@ -684,6 +747,19 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         sleepJob = null
         sleepAfterTrack = false
         runOrQueue { it.volume = 1f }
+        // "End of track" arms a flag right away. Waiting on a timer here
+        // was racy: the track could finish first and the next one played on.
+        if (finishCurrentTrack) {
+            val active = _state.value.queue.isNotEmpty() && _state.value.isPlaying
+            sleepAfterTrack = active
+            _state.update {
+                it.copy(
+                    sleepTimerEndMs = if (active) System.currentTimeMillis() else null,
+                    sleepFinishTrack = active,
+                )
+            }
+            return
+        }
         if (minutes == null || minutes <= 0) {
             _state.update {
                 it.copy(sleepTimerEndMs = null, sleepFinishTrack = false)
@@ -692,12 +768,12 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         }
         val endMs = System.currentTimeMillis() + minutes * 60_000L
         _state.update {
-            it.copy(sleepTimerEndMs = endMs, sleepFinishTrack = finishCurrentTrack)
+            it.copy(sleepTimerEndMs = endMs, sleepFinishTrack = false)
         }
         sleepJob = scope.launch {
             // Fade the last ten seconds instead of cutting mid-song.
             val totalMs = minutes * 60_000L
-            if (totalMs > 15_000 && !finishCurrentTrack) {
+            if (totalMs > 15_000) {
                 delay(totalMs - 10_000)
                 val steps = 20
                 for (step in 1..steps) {
@@ -706,26 +782,23 @@ class PlayerControllerImpl(context: Context) : PlayerController {
                     runOrQueue { it.volume = volume }
                     delay(500)
                 }
+                if (_state.value.isPlaying) {
+                    delay(10_000)
+                }
             } else {
                 delay(totalMs)
             }
-            if (finishCurrentTrack && _state.value.isPlaying) {
-                sleepAfterTrack = true
-                _state.update {
-                    it.copy(sleepTimerEndMs = null, sleepFinishTrack = true)
-                }
-            } else {
-                _state.update {
-                    it.copy(
-                        sleepTimerEndMs = null,
-                        sleepFinishTrack = false,
-                        isPlaying = false,
-                    )
-                }
-                runOrQueue {
-                    it.pause()
-                    it.volume = 1f
-                }
+            sleepAfterTrack = false
+            _state.update {
+                it.copy(
+                    sleepTimerEndMs = null,
+                    sleepFinishTrack = false,
+                    isPlaying = false,
+                )
+            }
+            runOrQueue {
+                it.pause()
+                it.volume = 1f
             }
         }
     }
@@ -848,6 +921,9 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         sleepJob?.cancel()
         sleepJob = null
         sleepAfterTrack = false
+        radioMetaJob?.cancel()
+        radioMetaJob = null
+        radioMetaTrackId = null
         consecutiveErrors = 0
         _state.update {
             it.copy(
@@ -865,6 +941,8 @@ class PlayerControllerImpl(context: Context) : PlayerController {
                 canPrevious = false,
                 sleepTimerEndMs = null,
                 sleepFinishTrack = false,
+                liveTitle = null,
+                liveArtist = null,
             )
         }
         _progress.value = PlaybackProgress()
@@ -944,6 +1022,7 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         )
     }
 
+    // previewUrl is intentionally omitted: it is an expiring signed URL.
     private fun trackToJson(track: Track): org.json.JSONObject =
         org.json.JSONObject()
             .put("id", track.id)
@@ -981,6 +1060,11 @@ class PlayerControllerImpl(context: Context) : PlayerController {
             source = runCatching { Source.valueOf(obj.optString("source")) }
                 .getOrDefault(Source.LOCAL),
             sourceUrl = optNullableString("sourceUrl"),
+            // Preview URLs are signed and expire, so they are never
+            // written to the queue state and must not be restored from
+            // an older or hand-edited state either. Resolution will fetch
+            // a fresh full stream or fall back again.
+            previewUrl = null,
             releaseDate = optNullableString("releaseDate"),
             trackNumber = if (obj.isNull("trackNumber")) null
             else obj.optInt("trackNumber").takeIf { it > 0 },

@@ -35,6 +35,11 @@ private const val KEY_SOURCE_URL = "unstream.sourceUrl"
 internal fun Track.playbackUri(): Uri {
     localUri?.takeIf { it.isNotBlank() }?.let { return Uri.parse(it) }
     localPath?.takeIf { it.isNotBlank() }?.let { return Uri.fromFile(File(it)) }
+    // Radio streams are arbitrary direct HTTP(S) URLs (often without a file
+    // extension), so they bypass yt-dlp resolution entirely.
+    if (source == Source.RADIO && sourceUrl?.startsWith("http") == true) {
+        return Uri.parse(sourceUrl)
+    }
     if (StreamResolver.isDirectPlayable(sourceUrl)) return Uri.parse(sourceUrl)
     return Uri.Builder()
         .scheme(StreamResolver.SCHEME)
@@ -46,7 +51,16 @@ internal fun Track.playbackUri(): Uri {
         .appendQueryParameter("t", title)
         .appendQueryParameter("ar", artists.joinToString("\n"))
         .appendQueryParameter("d", (durationSec ?: -1).toString())
-        .appendQueryParameter("p", previewUrl ?: "")
+        .apply {
+            // Signed preview URLs are short-lived and only live in this
+            // process's MediaItem. They are never persisted with the queue.
+            previewUrl?.trim()
+                ?.takeIf {
+                    it.startsWith("https://", ignoreCase = true) ||
+                        it.startsWith("http://", ignoreCase = true)
+                }
+                ?.let { appendQueryParameter("p", it) }
+        }
         .build()
 }
 

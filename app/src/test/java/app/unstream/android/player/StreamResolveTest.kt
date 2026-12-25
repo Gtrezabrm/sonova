@@ -41,6 +41,27 @@ class StreamResolveTest {
     }
 
     @Test
+    fun craftedPageUrlsAreRejected() {
+        assertFalse(StreamResolver.isYtDlpPage("--config-location youtube.com/"))
+        assertFalse(StreamResolver.isYtDlpPage("https://evil.example/?next=youtube.com/watch"))
+        assertFalse(StreamResolver.isYtDlpPage("http://www.youtube.com/watch?v=abc"))
+        assertEquals(
+            "ytsearch8:Poppy push go",
+            StreamResolver.inputFor(track("https://evil.example/?next=youtube.com/watch")),
+        )
+    }
+
+    @Test
+    fun directStreamHostsAreCheckedNotSubstrings() {
+        assertTrue(StreamResolver.isDirectPlayable("https://rr1.googlevideo.com/videoplayback?id=1"))
+        assertTrue(StreamResolver.isDirectPlayable("https://cdn.example/song.mp3?token=1"))
+        assertTrue(StreamResolver.isDirectPlayable("content://media/external/audio/media/1"))
+        assertFalse(StreamResolver.isDirectPlayable("https://evil.example/googlevideo.com/videoplayback"))
+        assertFalse(StreamResolver.isDirectPlayable("https://evil.example/?u=googlevideo.com"))
+        assertFalse(StreamResolver.isDirectPlayable("javascript:alert(1)"))
+    }
+
+    @Test
     fun extractStreamUrlPicksFirstHttpLine() {
         val out = "WARNING: noise\nhttps://rr1.googlevideo.com/videoplayback?expire=1\nhttps://other"
         assertEquals(

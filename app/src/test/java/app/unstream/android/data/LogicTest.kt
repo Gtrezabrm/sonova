@@ -308,6 +308,10 @@ class LogicTest {
         assertEquals("نام آهنگ", sanitizeFilename("نام آهنگ"))
         val long = sanitizeFilename("x".repeat(300))
         assertTrue(long.length <= 160)
+        // Never cut a surrogate pair in half when truncating.
+        val emoji = sanitizeFilename("a".repeat(159) + "\uD83D\uDE00")
+        assertEquals("a".repeat(159), emoji)
+        assertFalse(sanitizeFilename("\uD83D\uDE00".repeat(100)).last().isHighSurrogate())
     }
 
     @Test

@@ -436,6 +436,7 @@ object InnerTube {
         }
         var session = session(context, force = false, log = log)
         var lastResort: Resolved? = null
+        var loginRequiredHits = 0
         for (round in 0..1) {
             val chain = if (round == 0) clients else clients.take(4)
             var sawAuthReject = false
@@ -459,16 +460,24 @@ object InnerTube {
                         if (outcome.reason.isNotBlank()) " reason=${outcome.reason}" else "",
                 )
                 if (outcome.status == "LOGIN_REQUIRED") {
-                    // The exit IP is bot-walled. Every other client,
-                    // host, candidate and session refresh will get
-                    // this exact answer, so stop here, open the
-                    // breaker, and let the alternative sources race.
-                    markBotWalled()
+                    // One client being asked to sign in is not proof the
+                    // whole exit is walled (a single client family can
+                    // rotate its gate). Confirm with a second client
+                    // before opening the breaker for every candidate.
+                    loginRequiredHits++
+                    if (loginRequiredHits >= 2) {
+                        markBotWalled()
+                        log(
+                            "innertube bot wall confirmed by $loginRequiredHits clients, " +
+                                "breaker open for 30 min",
+                        )
+                        return lastResort
+                    }
                     log(
-                        "innertube bot wall confirmed, one attempt is " +
-                            "enough, breaker open for 30 min",
+                        "innertube ${client.label} asked for sign-in, " +
+                            "trying another client before opening the breaker",
                     )
-                    return lastResort
+                    continue
                 }
                 if (outcome.httpCode in listOf(400, 401, 403)) {
                     sawAuthReject = true
@@ -591,7 +600,7 @@ object InnerTube {
                 if (!mime.startsWith("audio")) continue
                 audio++
                 val url = format.optString("url")
-                if (!url.startsWith("https://")) continue
+                if (!isAllowedMediaUrl(url)) continue
                 direct++
                 val bitrate = format.optInt("bitrate", 0)
                 // Prefer the highest bitrate at or under the cap:
@@ -627,6 +636,18 @@ object InnerTube {
             resolved = best,
             error = null,
         )
+    }
+
+    /**
+     * Stream URLs returned by the player must be HTTPS on YouTube's
+     * googlevideo CDN. Anything else (an unexpected host, a redirect
+     * target, a non-web scheme) is refused before it is probed or played.
+     */
+    private fun isAllowedMediaUrl(url: String): Boolean {
+        if (!url.startsWith("https://")) return false
+        val host = runCatching { java.net.URI(url).host }
+            .getOrNull()?.lowercase()?.trimEnd('.') ?: return false
+        return host == "googlevideo.com" || host.endsWith(".googlevideo.com")
     }
 
     private fun deepProbe(url: String, userAgent: String): Int = try {

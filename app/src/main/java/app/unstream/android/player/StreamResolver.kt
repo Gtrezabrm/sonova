@@ -106,12 +106,24 @@ object StreamResolver {
         return track.query.takeIf { it.isNotBlank() }?.let { "ytsearch8:$it" }
     }
 
+    /** Host of a trimmed http(s) URL, or null for anything malformed. */
+    private fun webHost(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true) &&
+            !trimmed.startsWith("http://", ignoreCase = true)
+        ) return null
+        return runCatching { java.net.URI(trimmed).host }
+            .getOrNull()?.lowercase()?.trimEnd('.')
+    }
+
     /** True for page URLs yt-dlp can extract audio from directly. */
     fun isYtDlpPage(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val lower = url.lowercase()
-        return lower.contains("youtube.com/") || lower.contains("youtu.be/") ||
-            lower.contains("music.youtube.com/") || lower.contains("soundcloud.com/")
+        val trimmed = url?.trim() ?: return false
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+        val host = webHost(trimmed) ?: return false
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") ||
+            host == "soundcloud.com" || host.endsWith(".soundcloud.com")
     }
 
     /** First stream URL line from yt-dlp -g output, if any. */
@@ -142,16 +154,24 @@ object StreamResolver {
     fun needsResolve(track: Track): Boolean {
         if (!track.localUri.isNullOrBlank()) return false
         if (!track.localPath.isNullOrBlank()) return false
+        // Live radio plays its stream URL directly; yt-dlp has nothing to do.
+        if (track.source == app.unstream.android.core.Source.RADIO &&
+            track.sourceUrl?.startsWith("http") == true
+        ) return false
         return !isDirectPlayable(track.sourceUrl)
     }
 
     /** True for URLs that already point at an audio stream or file. */
     fun isDirectPlayable(url: String?): Boolean {
-        if (url.isNullOrBlank()) return false
-        val lower = url.lowercase()
+        val trimmed = url?.trim() ?: return false
+        val lower = trimmed.lowercase()
         if (lower.startsWith("content://") || lower.startsWith("file://")) return true
-        if (lower.contains("googlevideo.com") || lower.contains("sndcdn.com")) return true
-        val path = lower.substringBefore('?').substringBefore('#')
+        val host = webHost(trimmed) ?: return false
+        if (host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
+            host == "sndcdn.com" || host.endsWith(".sndcdn.com")
+        ) return true
+        val path = (runCatching { java.net.URI(trimmed).path }.getOrNull() ?: "")
+            .lowercase()
         return path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") ||
             path.endsWith(".opus") || path.endsWith(".ogg") || path.endsWith(".flac") ||
             path.endsWith(".wav") || path.endsWith(".webm")
@@ -188,6 +208,12 @@ object StreamResolver {
     ): String {
         if (input.isNullOrBlank()) {
             throw IOException("No source to resolve for track $trackId")
+        }
+        // Preview URLs from providers are untrusted input until parsed:
+        // only plain http(s) URLs may be handed to the player.
+        val safePreview = previewUrl?.trim()?.takeIf {
+            it.startsWith("https://", ignoreCase = true) ||
+                it.startsWith("http://", ignoreCase = true)
         }
         cachedUrl(trackId, input)?.let { return it }
         if (!warm) {
@@ -233,8 +259,10 @@ object StreamResolver {
             // enters with its own permalink, no search gamble.
             if (query.isNotBlank() && appContext != null) {
                 val context = appContext!!
-                val soundCloudNative = input.takeIf {
-                    it.contains("soundcloud.com/")
+                val soundCloudNative = input.takeIf { url ->
+                    isYtDlpPage(url) && webHost(url)?.let {
+                        it == "soundcloud.com" || it.endsWith(".soundcloud.com")
+                    } == true
                 }
                 val immediate = mutableListOf<
                     Pair<String, suspend () -> app.unstream.android.data.AltSources.Hit?>
@@ -327,12 +355,12 @@ object StreamResolver {
             if (app.unstream.android.data.InnerTube.isBotWalled() &&
                 !input.contains("soundcloud.com")
             ) {
-                if (!previewUrl.isNullOrBlank()) {
+                if (!safePreview.isNullOrBlank()) {
                     logLive(
                         "RESULT preview fallback (30s preview), " +
                             "YouTube bot-walled and source race found nothing",
                     )
-                    return previewUrl
+                    return safePreview
                 }
                 logLive(
                     "RESULT fail YouTube bot-walled and source race " +
@@ -349,7 +377,7 @@ object StreamResolver {
             if (!AppGraph.ytDlp.isInitialized) {
                 AppGraph.ytDlp.warmUp()
                 val waitStart = System.currentTimeMillis()
-                val waitLimit = if (previewUrl.isNullOrBlank()) 45_000L else 8_000L
+                val waitLimit = if (safePreview.isNullOrBlank()) 45_000L else 8_000L
                 while (!AppGraph.ytDlp.isInitialized &&
                     System.currentTimeMillis() - waitStart < waitLimit
                 ) {
@@ -361,13 +389,13 @@ object StreamResolver {
                     )
                 }
                 if (!AppGraph.ytDlp.isInitialized &&
-                    !previewUrl.isNullOrBlank()
+                    !safePreview.isNullOrBlank()
                 ) {
                     logLive(
                         "RESULT preview fallback (30s preview), yt-dlp init " +
                             "still running: ${AppGraph.ytDlp.initProgress.value}",
                     )
-                    return previewUrl
+                    return safePreview
                 }
             }
             try {
@@ -379,13 +407,13 @@ object StreamResolver {
                         "${e.javaClass.simpleName}: ${e.message}",
                 )
                 logLive("init trace:\n" + AppGraph.ytDlp.initReport().trim())
-                if (previewUrl.isNullOrBlank()) {
+                if (safePreview.isNullOrBlank()) {
                     throw IOException(
                         "other: yt-dlp init failed | ${cleanYtError(e.message)}", e,
                     )
                 }
                 logLive("RESULT preview fallback (30s preview), init failed")
-                return previewUrl
+                return safePreview
             }
             val processId = "unstream-stream-$trackId-${System.nanoTime()}"
             if (warm) activeWarmProcessId = processId
@@ -448,8 +476,16 @@ object StreamResolver {
 
                 fun attempt(label: String, target: String, extra: List<Pair<String, String>>): String? {
                     val attemptStart = System.currentTimeMillis()
+                    val safeTarget = target.trim()
+                    if (safeTarget.startsWith("-") ||
+                        (!safeTarget.startsWith("https://") && !safeTarget.startsWith("http://"))
+                    ) {
+                        lastError = "stream target was not a web link"
+                        logStep("$label: skipped, input is not an http(s) link")
+                        return null
+                    }
                     return try {
-                        val request = YoutubeDLRequest(target).apply {
+                        val request = YoutubeDLRequest(safeTarget).apply {
                             addSolverOptions()
                             // Any audio format: m4a-only selection fails
                             // when YouTube serves only SABR or opus.
@@ -598,10 +634,10 @@ object StreamResolver {
 
                 // Preview fallback, clearly logged and never cached as
                 // the full track, so the next play retries full resolve.
-                if (!previewUrl.isNullOrBlank()) {
+                if (!safePreview.isNullOrBlank()) {
                     logStep("RESULT preview fallback (30s preview), full resolve failed: $lastError")
                     PlayLog.record(appContext, steps.toString().trim())
-                    return previewUrl
+                    return safePreview
                 }
 
                 logStep("RESULT fail totalMs=${System.currentTimeMillis() - startedAt}")
@@ -789,10 +825,14 @@ object StreamResolver {
     }
 
     private fun isMetered(): Boolean {
-        val context = appContext ?: return false
+        val context = appContext ?: return true
         val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return false
-        return manager.isActiveNetworkMetered
+            ?: return true
+        val network = manager.activeNetwork ?: return true
+        val caps = manager.getNetworkCapabilities(network) ?: return true
+        // Prefetch only on a validated unmetered connection. A missing or
+        // unknown network must not trigger background resolves.
+        return !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private val expireRe = Regex("[?&]expire=(\\d+)")

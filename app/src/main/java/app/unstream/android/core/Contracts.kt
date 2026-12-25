@@ -18,7 +18,16 @@ interface CatalogRepository {
         lyrics(track)?.let { LyricsOutcome.Found(it) } ?: LyricsOutcome.Absent
     fun isSupportedUrl(text: String): Boolean
     suspend fun chart(): SearchResults = SearchResults()
+    /** Endless-mix style station: the seed track followed by similar songs. */
     suspend fun radio(seed: Track): List<Track> = emptyList()
+    /** Station built around an artist, seeded by the artist's catalog. */
+    suspend fun artistRadio(artist: CollectionInfo): List<Track> = emptyList()
+    /** Curated station for a genre id (Deezer genre ids). */
+    suspend fun genreRadio(genreId: Int): List<Track> = emptyList()
+    /** Songs and artists matching a query, used to start a station. */
+    suspend fun radioSearch(query: String): RadioSearchResults = RadioSearchResults()
+    /** Popular artists offered as one-tap station seeds. */
+    suspend fun radioArtists(): List<CollectionInfo> = emptyList()
 }
 
 interface DownloadManager {
@@ -102,6 +111,10 @@ data class PlayerState(
     /** One shot playback error for the UI to show, kind prefixed like
      *  download errors ("network: ..."). Null when there is nothing new. */
     val errorMessage: String? = null,
+    /** ICY now-playing title announced by a radio stream, when available. */
+    val liveTitle: String? = null,
+    /** ICY now-playing artist announced by a radio stream, when available. */
+    val liveArtist: String? = null,
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }

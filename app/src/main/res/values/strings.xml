@@ -1,2 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">Sonova</string></resources>
+<resources>
+    <string name="app_name">Sonova</string>
+    <string name="shortcut_recognize_short">Identify</string>
+    <string name="shortcut_recognize_long">Identify music</string>
+    <string name="shortcut_radio_short">Radio</string>
+    <string name="shortcut_radio_long">Open radio</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search music</string>
+</resources>
