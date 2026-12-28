@@ -86,6 +86,22 @@ class StreamResolveTest {
     }
 
     @Test
+    fun pickTranscodingSkipsDrmAndAllowsPlainHls() {
+        val drmOnly = listOf(
+            Triple("https://api.soundcloud.com/drm1", "cbc-encrypted-hls", "audio/mp4"),
+            Triple("https://api.soundcloud.com/drm2", "ctr-encrypted-hls", "audio/mpegurl"),
+        )
+        assertNull(app.unstream.android.data.pickTranscoding(drmOnly))
+        val withHls = drmOnly + Triple(
+            "https://api.soundcloud.com/plain", "hls", "audio/mpegurl",
+        )
+        assertEquals(
+            "https://api.soundcloud.com/plain",
+            app.unstream.android.data.pickTranscoding(withHls),
+        )
+    }
+
+    @Test
     fun cleanYtErrorKeepsSpecificReason() {
         val raw = "WARNING: x\nERROR: [youtube] abc: Requested format is not available"
         assertEquals(

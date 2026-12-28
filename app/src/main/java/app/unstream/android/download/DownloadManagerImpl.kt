@@ -586,7 +586,7 @@ class DownloadManagerImpl(
         // playback uses. YouTube's player endpoint bot-walls this
         // network exit, so InnerTube and yt-dlp both fail there
         // and progress sat at 0 percent. JioSaavn, SoundCloud,
-        // Audius, Piped and Invidious race in parallel and the
+        // Audius race in parallel and the
         // winner downloads over plain HTTP with real byte percent.
         if (attempt == 0) {
             val saved = altSourceAttempt(job, generation, onChosen)
@@ -787,7 +787,7 @@ class DownloadManagerImpl(
 
     /**
      * Alternative source download: race JioSaavn, SoundCloud,
-     * Audius, Piped and Invidious, then HTTP download the winner
+     * Audius, then HTTP download the winner
      * with real percent. SoundCloud native tracks enter with
      * their own permalink. Returns null when no source has the
      * track so InnerTube and yt-dlp still get their turn.

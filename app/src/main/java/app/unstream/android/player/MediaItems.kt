@@ -32,7 +32,8 @@ private const val KEY_ARTWORK_URL = "unstream.artworkUrl"
 private const val KEY_SOURCE = "unstream.source"
 private const val KEY_SOURCE_URL = "unstream.sourceUrl"
 
-internal fun Track.playbackUri(): Uri {
+internal fun Track.playbackUri(resolvedUrl: String? = null): Uri {
+    if (!resolvedUrl.isNullOrBlank()) return Uri.parse(resolvedUrl)
     localUri?.takeIf { it.isNotBlank() }?.let { return Uri.parse(it) }
     localPath?.takeIf { it.isNotBlank() }?.let { return Uri.fromFile(File(it)) }
     // Radio streams are arbitrary direct HTTP(S) URLs (often without a file
@@ -41,11 +42,17 @@ internal fun Track.playbackUri(): Uri {
         return Uri.parse(sourceUrl)
     }
     if (StreamResolver.isDirectPlayable(sourceUrl)) return Uri.parse(sourceUrl)
+    val input = StreamResolver.inputFor(this) ?: ""
+    // A warmed or earlier resolved URL goes straight in: ExoPlayer needs
+    // the real URL suffix to pick HlsMediaSource for .m3u8 streams.
+    if (input.isNotBlank()) {
+        StreamResolver.cachedUrl(id, input)?.let { return Uri.parse(it) }
+    }
     return Uri.Builder()
         .scheme(StreamResolver.SCHEME)
         .authority("stream")
         .appendPath(id)
-        .appendQueryParameter("u", StreamResolver.inputFor(this) ?: "")
+        .appendQueryParameter("u", input)
         // Catalog identity rides along so stream matching can score
         // candidates and reject remixes, same as downloads.
         .appendQueryParameter("t", title)
@@ -54,7 +61,7 @@ internal fun Track.playbackUri(): Uri {
         .build()
 }
 
-internal fun Track.toMediaItem(): MediaItem {
+internal fun Track.toMediaItem(resolvedUrl: String? = null): MediaItem {
     // Defensive copy: provider metadata with blank ids, titles or a
     // non-http artwork URL must never reach the media session.
     val safe = copy(
@@ -66,10 +73,10 @@ internal fun Track.toMediaItem(): MediaItem {
         },
         sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
     )
-    return safe.toMediaItemInternal()
+    return safe.toMediaItemInternal(resolvedUrl)
 }
 
-private fun Track.toMediaItemInternal(): MediaItem {
+private fun Track.toMediaItemInternal(resolvedUrl: String?): MediaItem {
     val extras = Bundle().apply {
         putString(KEY_ID, id)
         putString(KEY_TITLE, title)
@@ -91,7 +98,7 @@ private fun Track.toMediaItemInternal(): MediaItem {
         .build()
     return MediaItem.Builder()
         .setMediaId(id)
-        .setUri(playbackUri())
+        .setUri(playbackUri(resolvedUrl))
         .setMediaMetadata(metadata)
         .build()
 }

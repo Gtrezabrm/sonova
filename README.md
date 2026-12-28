@@ -115,16 +115,16 @@ stations — all in English and Persian (full RTL).
 
 ## Download
 
-Latest release (v1.0.24) — much smaller and faster (no bundled FFmpeg, no x86
-emulator runtimes), fixed YouTube/SoundCloud playback fallback and a whole-app
-Material Design 3 audit (adaptive navigation rail, reduced-motion support):
+Latest release (v1.0.25) — robust YouTube/SoundCloud playback fallback (tokenless
+visionOS clients, HLS streaming, yt-dlp's current client ladder), faster source
+fallback and quieter logs:
 
-- **Universal** (works on every phone): [sonova-v1.0.24-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-universal.apk)
-- **arm64** (smaller, most phones): [sonova-v1.0.24-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-arm64.apk)
-- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.24-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-armeabi-v7a.apk)
+- **Universal** (works on every phone): [sonova-v1.0.25-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-universal.apk)
+- **arm64** (smaller, most phones): [sonova-v1.0.25-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-arm64.apk)
+- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.25-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-armeabi-v7a.apk)
 
 > Upgrading from v1.0.21 or older? The old signing key was lost, so uninstall the
-> old copy once before installing. Upgrades from v1.0.22 or v1.0.23 install normally.
+> old copy once before installing. Upgrades from v1.0.22, v1.0.23 or v1.0.24 install normally.
 
 [All versions are on the Releases page](https://github.com/sudoRmMyLife/sonova/releases).
 This app is not on Google Play. To install, download the APK and allow your

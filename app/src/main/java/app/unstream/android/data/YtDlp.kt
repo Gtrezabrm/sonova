@@ -391,11 +391,18 @@ class YtDlpEngine(context: Context) {
         return withContext(Dispatchers.Default) { parseJsonLines(response.out) }
     }
 
-    /** Blocking flat search for the player loader thread. */
-    fun searchEntriesBlocking(prefix: String, query: String): List<YtEntry> =
+    /** Blocking flat search for the player loader thread. Reports the
+     *  real failure to the caller's log instead of a silent empty list. */
+    fun searchEntriesBlocking(
+        prefix: String,
+        query: String,
+        onError: (String) -> Unit = {},
+    ): List<YtEntry> =
         try {
-            runBlocking { searchEntries(prefix, query, failSoft = true) }
+            runBlocking { searchEntries(prefix, query, failSoft = false) }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            onError("${e.javaClass.simpleName}: ${e.message?.lineSequence()?.lastOrNull()?.take(160)}")
             emptyList()
         }
 

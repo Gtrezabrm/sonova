@@ -1305,13 +1305,19 @@ class SpotifyProvider(private val http: HttpClient) {
     }
 }
 
-/** Progressive MP3 first: ExoPlayer opens it directly, HLS needs a
- *  playlist parser path and seeking is worse. Pure for unit tests. */
+/** Progressive MP3 first: ExoPlayer opens it directly. Plain HLS is
+ *  playable through media3-exoplayer-hls. cbc/ctr-encrypted HLS is
+ *  SoundCloud's DRM tier; those URLs fail in the player, so skip them.
+ *  Pure for unit tests. */
 fun pickTranscoding(
     options: List<Triple<String, String, String>>,
 ): String? {
-    val usable = options.filter { it.first.startsWith("http") }
+    val usable = options.filter {
+        it.first.startsWith("http") &&
+            !it.second.contains("encrypted") &&
+            !it.second.contains("cbc") && !it.second.contains("ctr")
+    }
     return (usable.firstOrNull { it.second == "progressive" }
         ?: usable.firstOrNull { it.third.contains("mpeg") }
-        ?: usable.firstOrNull())?.first
+        ?: usable.firstOrNull { it.second == "hls" })?.first
 }

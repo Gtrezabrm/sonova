@@ -239,9 +239,13 @@ object StreamResolver {
                 synchronized(steps) {
                     val elapsed = System.currentTimeMillis() - resolveStart
                     steps.append("t+${elapsed}ms ").append(line).append('\n')
-                    if (!warm) progress.value = line
+                    if (!warm) {
+                        progress.value = line
+                        // Background prefetch must not overwrite the report
+                        // of the track the user actually played.
+                        PlayLog.record(appContext, steps.toString().trim())
+                    }
                     Log.w(TAG, line)
-                    PlayLog.record(appContext, steps.toString().trim())
                 }
             }
             val header = "track=$trackId title=${catalogTitle ?: "?"} input=$input"
@@ -255,14 +259,13 @@ object StreamResolver {
             ).joinToString(" ").trim()
 
             // SOURCE RACE: every full-stream source in parallel,
-            // first verified hit wins. YouTube's player endpoint
-            // bot-walls this network exit (LOGIN_REQUIRED on every
-            // client, measured on device), so InnerTube gets exactly
-            // one attempt inside the race and its circuit breaker
-            // then skips it for 30 minutes. JioSaavn and SoundCloud
-            // carry the play; Audius, Piped and Invidious are
-            // staggered long shots. A SoundCloud native track
-            // enters with its own permalink, no search gamble.
+            // first verified hit wins. InnerTube tries tokenless
+            // visionOS identities; JioSaavn and SoundCloud carry the
+            // play when YouTube refuses a video; Audius is the
+            // staggered long shot. A SoundCloud native track enters
+            // with its own permalink, no search gamble. Piped and
+            // Invidious were removed: no public instance answered
+            // searches in Dec 2026 and dead hosts cost 15s per miss.
             if (query.isNotBlank() && appContext != null) {
                 val context = appContext!!
                 val soundCloudNative = input.takeIf { url ->
@@ -289,7 +292,7 @@ object StreamResolver {
                             )
                         }
                     }
-                } else if (!warm) {
+                } else {
                     immediate += "soundcloud" to suspend {
                         val url = AppGraph.catalog(context)
                             .soundCloudDirectStream(
@@ -318,7 +321,7 @@ object StreamResolver {
                 logLive(
                     "source race start: jiosaavn, " +
                         immediate.joinToString(", ") { it.first } +
-                        ", audius, piped, invidious (staggered)",
+                        ", audius (staggered)",
                 )
                 val hit = runCatching {
                     kotlinx.coroutines.runBlocking {
@@ -353,10 +356,14 @@ object StreamResolver {
                 logLive("source race found nothing, falling through")
             }
 
-            // When YouTube is bot-walled, yt-dlp still gets a bounded
-            // chance: SoundCloud via yt-dlp first, then one YouTube
-            // client. Skipping yt-dlp entirely threw away tracks that
-            // play fine from SoundCloud on the same network.
+            // Prefetch only uses the fast HTTP sources above. Spawning
+            // yt-dlp for a track the user has not picked yet burned
+            // battery, held a process permit during real playback and
+            // overwrote the play report with unrelated diagnostics.
+            if (warm) {
+                progress.value = ""
+                throw IOException("warm resolve: source race found nothing")
+            }
 
             // yt-dlp path. Bounded wait with live updates; a labeled
             // preview beats infinite buffering when init is slow.
@@ -493,8 +500,6 @@ object StreamResolver {
                     }
                 }
 
-                val botWalled = app.unstream.android.data.InnerTube.isBotWalled() &&
-                    !input.contains("soundcloud.com", ignoreCase = true)
                 var effectiveInput: String? = null
                 var inputComputed = false
                 fun computeEffectiveInput(): String? {
@@ -504,7 +509,9 @@ object StreamResolver {
                     // so playback gets the official track, not a remix.
                     effectiveInput = if (input.startsWith("ytsearch")) {
                         val entries = AppGraph.ytDlp
-                            .searchEntriesBlocking("ytsearch8", searchQuery)
+                            .searchEntriesBlocking("ytsearch8", searchQuery) { err ->
+                                logStep("ytsearch8 error=$err")
+                            }
                         logStep("ytsearch8 entries=${entries.size}")
                         val pick = pickBestMatch(
                             entries = entries,
@@ -537,7 +544,9 @@ object StreamResolver {
                     ) return
                     soundCloudTried = true
                     val entries = AppGraph.ytDlp
-                        .searchEntriesBlocking("scsearch5", query)
+                        .searchEntriesBlocking("scsearch5", query) { err ->
+                            logStep("scsearch5 error=$err")
+                        }
                     logStep("scsearch5 entries=${entries.size}")
                     val pick = pickBestMatch(
                         entries = entries,
@@ -557,36 +566,36 @@ object StreamResolver {
                     }
                 }
 
-                // A walled YouTube exit should not cost three slow
-                // YouTube client attempts before trying SoundCloud; the
-                // native http race already had its shot.
-                if (botWalled) {
-                    logStep("youtube bot-walled, trying SoundCloud via yt-dlp")
+                // SoundCloud search is one quick yt-dlp run and still
+                // works when YouTube's player refuses this connection.
+                // For a SoundCloud link there is no search, the URL is
+                // already the track.
+                val isSoundCloudLink = input.contains("soundcloud.com", ignoreCase = true)
+                if (!isSoundCloudLink) {
+                    logStep("trying SoundCloud search via yt-dlp")
                     trySoundCloudFallback()
                 }
 
                 if (resolved == null) {
                     val target = computeEffectiveInput()
-                    // Fastest first, measured in VM against a real
-                    // track: android_vr 18s and no JS challenge,
-                    // default plus solver 32 to 37s, tv bot-walled.
-                    // On device over VPN all of these stretch, so the
-                    // cheap client goes first. On a bot-walled exit only
-                    // one client runs before failing honestly.
-                    val attempts = if (botWalled) {
-                        listOf(
-                            "youtube-android-vr" to listOf(
-                                "--extractor-args" to "youtube:player_client=android_vr,web",
-                            ),
-                        )
+                    // yt-dlp's own default ladder is (tv_samsung, visionos):
+                    // tv_samsung bootstraps the visitor and visionOS returns
+                    // direct audio that plays in full without a PO token.
+                    // Forcing android_vr,web here was the broken path
+                    // ("YouTube blocked that track on this connection").
+                    // visionOS is repeated explicitly and android_vr,web is
+                    // kept only as the last resort for old extractor
+                    // behaviour.
+                    val attempts = if (isSoundCloudLink) {
+                        listOf("soundcloud-link" to emptyList())
                     } else {
                         listOf(
-                            "youtube-android-vr" to listOf(
-                                "--extractor-args" to "youtube:player_client=android_vr,web",
-                            ),
                             "youtube-default" to emptyList(),
-                            "youtube-tv-web" to listOf(
-                                "--extractor-args" to "youtube:player_client=tv,web",
+                            "youtube-visionos" to listOf(
+                                "--extractor-args" to "youtube:player_client=tv_samsung,visionos",
+                            ),
+                            "youtube-vr-web" to listOf(
+                                "--extractor-args" to "youtube:player_client=android_vr,web",
                             ),
                         )
                     }
@@ -610,7 +619,7 @@ object StreamResolver {
                         // The bundled extractor ages fast. One self update
                         // per process, then retry, beats failing every track
                         // until the user finds the Settings button.
-                        if (!warm && label == "youtube-default" && !updateAttempted &&
+                        if (label == "youtube-default" && !updateAttempted &&
                             lastError?.contains("Interrupted", ignoreCase = true) != true
                         ) {
                             updateAttempted = true
@@ -621,11 +630,6 @@ object StreamResolver {
                             resolved = attempt("youtube-after-update", target, emptyList())
                             if (resolved != null) break
                         }
-                    }
-
-                    // SoundCloud fallback: a different catalog beats silence.
-                    if (resolved == null && !botWalled) {
-                        trySoundCloudFallback()
                     }
                 }
 
@@ -639,7 +643,7 @@ object StreamResolver {
                     }
                     progress.value = ""
                     logStep("RESULT ok totalMs=${System.currentTimeMillis() - startedAt}")
-                    PlayLog.record(appContext, steps.toString().trim())
+                    if (!warm) PlayLog.record(appContext, steps.toString().trim())
                     return finalUrl
                 }
 
@@ -647,7 +651,7 @@ object StreamResolver {
                 // Apple/Deezer teaser looked exactly like a broken song.
                 // Better an honest error the UI explains.
                 logStep("RESULT fail totalMs=${System.currentTimeMillis() - startedAt}")
-                PlayLog.record(appContext, steps.toString().trim())
+                if (!warm) PlayLog.record(appContext, steps.toString().trim())
                 throw IOException("other: stream resolve failed | ${lastError ?: "unknown"}")
             } finally {
                 watchdog.interrupt()
@@ -657,11 +661,10 @@ object StreamResolver {
     }
 
     /**
-     * InnerTube as one race entrant: search, scored pick, one
-     * player attempt. The circuit breaker inside resolveStream
-     * aborts on the first LOGIN_REQUIRED and skips later plays
-     * while the exit stays walled, so this entrant costs one
-     * fast rejection instead of thirty seconds of retries.
+     * InnerTube as one race entrant: search, scored pick, player
+     * attempt. Tokenless visionOS identities go first; a per-video
+     * LOGIN_REQUIRED only falls through to the next identity and the
+     * alternative sources instead of disabling InnerTube globally.
      * Blocking calls run on the race IO dispatcher.
      */
     private fun innerTubeHit(
@@ -673,8 +676,8 @@ object StreamResolver {
         log: (String) -> Unit,
     ): app.unstream.android.data.AltSources.Hit? {
         val innerTube = app.unstream.android.data.InnerTube
-        if (innerTube.isBotWalled()) {
-            log("innertube skipped, exit IP bot-walled, breaker open")
+        if (innerTube.isRateLimited()) {
+            log("innertube skipped, rate-limit cooldown active")
             return null
         }
         val directVideoId = innerTube.videoIdOf(input)
@@ -725,7 +728,7 @@ object StreamResolver {
             listOfNotNull(pick) + gated.filter { it != pick }.take(2)
         }
         for ((index, candidate) in ranked.withIndex()) {
-            if (innerTube.isBotWalled()) break
+            if (innerTube.isRateLimited()) break
             log(
                 "innertube candidate ${index + 1}/${ranked.size} " +
                     "id=${candidate.videoId} title=${candidate.title}",

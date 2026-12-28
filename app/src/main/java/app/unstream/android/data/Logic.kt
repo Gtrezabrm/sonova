@@ -358,7 +358,7 @@ private fun titleAgrees(catalogTitle: String, candidateTitle: String): Boolean {
 
 /**
  * Why a candidate is not the catalog track, or null when it is.
- * Every source (JioSaavn, SoundCloud, Audius, Piped, Invidious,
+ * Every source (JioSaavn, SoundCloud, Audius,
  * InnerTube, yt-dlp search) runs candidates through this gate, so
  * a same-title different-artist hit is rejected everywhere, and
  * the caller logs the reason instead of silently taking it.

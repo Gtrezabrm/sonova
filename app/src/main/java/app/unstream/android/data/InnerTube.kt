@@ -28,13 +28,19 @@ import org.json.JSONObject
  * LOGIN_REQUIRED on exits where www.youtube.com still resolves, and
  * those false walls used to trip the breaker for the working host.
  *
- * Session coherence matters more than client choice on a bot-walled
- * VPN exit: visitorData, the VISITOR_INFO1_LIVE cookie family and
- * the Innertube API key are bootstrapped together from one homepage
- * fetch, cached together, sent together, and refreshed together
- * once when the player answers LOGIN_REQUIRED or an HTTP error.
- * A visitorData minted on a previous VPN exit is exactly the kind
- * of incoherence that gets fast, silent rejections.
+ * Session coherence matters: visitorData, the VISITOR_INFO1_LIVE cookie
+ * family and the Innertube API key are bootstrapped together from one
+ * homepage fetch, cached together, sent together, and refreshed together
+ * once when every client answers LOGIN_REQUIRED or an HTTP error. A
+ * visitorData minted on a previous VPN exit is exactly the kind of
+ * incoherence that gets fast, silent rejections, and YouTube issues some
+ * visitors that always get the bot check (Dec 2026 measurements: a
+ * refreshed visitor fixed them).
+ *
+ * LOGIN_REQUIRED is per video and per visitor, not a property of the
+ * whole exit: the same network played one video through visionOS while
+ * another asked for sign-in. Only HTTP 429 or Google's HTML
+ * "automated queries" page pauses extraction, and only for a minute.
  *
  * Every attempt logs HTTP code, playability status, reason, format
  * counts and visitor length. The v1.0.13 build swallowed non-2xx
@@ -101,6 +107,37 @@ object InnerTube {
             "osVersion" to "26.5.23O471",
         ),
     )
+    // InterTune 0.12 ships two more visions of the same tokenless client:
+    // the app's own user agent and a later version, tried after the Safari
+    // identity when YouTube stops trusting one way of announcing it.
+    private val visionOsApp = Client(
+        label = "visionos-app",
+        name = "VISIONOS",
+        version = "1.02",
+        id = 101,
+        userAgent = "com.google.ios.youtube/1.02 (RealityDevice17,1; U; visionOS 2_3)",
+        host = "www.youtube.com",
+        fields = mapOf(
+            "deviceMake" to "Apple",
+            "deviceModel" to "RealityDevice17,1",
+            "osName" to "visionOS",
+            "osVersion" to "2.3.21O5565d",
+        ),
+    )
+    private val visionOs104 = Client(
+        label = "visionos-1.04",
+        name = "VISIONOS",
+        version = "1.04",
+        id = 101,
+        userAgent = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)",
+        host = "www.youtube.com",
+        fields = mapOf(
+            "deviceMake" to "Apple",
+            "deviceModel" to "RealityDevice17,1",
+            "osName" to "visionOS",
+            "osVersion" to "26.6.0.23O770",
+        ),
+    )
     private val androidVr = Client(
         label = "android-vr",
         name = "ANDROID_VR",
@@ -120,6 +157,8 @@ object InnerTube {
 
     private val clients = listOf(
         visionOs,
+        visionOsApp,
+        visionOs104,
         androidVr,
         Client(
             label = "ios",
@@ -136,51 +175,6 @@ object InnerTube {
                 "osVersion" to "18.3.2.22D82",
             ),
         ),
-        Client(
-            label = "tv-samsung",
-            name = "TVHTML5",
-            version = "7.20250305.19.00",
-            id = 7,
-            userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 8.0) " +
-                "AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/7.0 TV Safari/537.36",
-            host = "www.youtube.com",
-            fields = mapOf(
-                "deviceMake" to "Samsung",
-                "deviceModel" to "TV",
-                "osName" to "Tizen",
-                "osVersion" to "8.0",
-            ),
-        ),
-        Client(
-            label = "web-safari",
-            name = "WEB",
-            version = "2.20241202.07.00",
-            id = 1,
-            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15",
-            host = "www.youtube.com",
-            fields = mapOf(
-                "deviceMake" to "Apple",
-                "deviceModel" to "Macintosh",
-                "osName" to "Macintosh",
-                "osVersion" to "10_15_7",
-            ),
-        ),
-        Client(
-            label = "mweb",
-            name = "MWEB",
-            version = "2.20241202.07.00",
-            id = 2,
-            userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5_1 like Mac OS X) " +
-                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
-            host = "m.youtube.com",
-            fields = mapOf(
-                "deviceMake" to "Apple",
-                "deviceModel" to "iPhone",
-                "osName" to "iPhone",
-                "osVersion" to "17.5.1",
-            ),
-        ),
     )
 
     /** One coherent anonymous session: visitor, cookies, API key. */
@@ -195,24 +189,20 @@ object InnerTube {
     private var sessionCache: Session? = null
 
     /**
-     * Bot-wall circuit breaker. When the player answers
-     * LOGIN_REQUIRED "Sign in to confirm you're not a bot", the
-     * exit IP itself is walled: every client, host, candidate and
-     * session refresh gets the same answer, measured on device
-     * across 30 seconds of retries. One attempt proves it, then
-     * this breaker skips InnerTube entirely for half an hour so
-     * the alternative sources race without the dead weight. A
-     * VPN reconnect changes the exit, so the wall expires rather
-     * than sticking for the process lifetime.
+     * Extraction cooldown for real rate limiting only (HTTP 429 or
+     * Google's HTML "automated queries" page). A LOGIN_REQUIRED answer
+     * is per video/visitor and must never disable InnerTube for other
+     * tracks; the old 30-minute bot-wall breaker did exactly that and
+     * skipped playable tracks.
      */
     @Volatile
-    private var botWalledUntilMs: Long = 0L
+    private var cooldownUntilMs: Long = 0L
 
-    fun isBotWalled(): Boolean =
-        System.currentTimeMillis() < botWalledUntilMs
+    fun isRateLimited(): Boolean =
+        System.currentTimeMillis() < cooldownUntilMs
 
-    private fun markBotWalled() {
-        botWalledUntilMs = System.currentTimeMillis() + 30L * 60L * 1000L
+    private fun noteRateLimited() {
+        cooldownUntilMs = System.currentTimeMillis() + 60_000L
     }
 
     /** Video id from a YouTube page URL, or null. */
@@ -419,9 +409,8 @@ object InnerTube {
      * order across both hosts, refreshes the whole session once on
      * LOGIN_REQUIRED or HTTP rejection and retries the head of the
      * chain, and deep probes past the first megabyte so PO gated
-     * URLs that die after a minute are known before playback. A
-     * probe-rejected URL is kept as last resort rather than silence:
-     * the fallback engines are bot-walled on the same exit.
+     * URLs that die after a minute are rejected before playback
+     * instead of failing mid-song.
      */
     fun resolveStream(
         context: Context?,
@@ -430,17 +419,18 @@ object InnerTube {
         maxBitrateKbps: Int = 192,
         preferMp4: Boolean = false,
     ): Resolved? {
-        if (isBotWalled()) {
-            log("innertube skipped, exit IP bot-walled, breaker open")
+        if (isRateLimited()) {
+            log("innertube skipped, rate-limit cooldown active")
             return null
         }
         var session = session(context, force = false, log = log)
         var lastResort: Resolved? = null
         var loginRequiredHits = 0
         for (round in 0..1) {
-            val chain = if (round == 0) clients else clients.take(2)
+            // Round 1 tries every identity; the retry after a visitor
+            // refresh only needs the tokenless visionOS identities.
+            val chain = if (round == 0) clients else clients.take(3)
             var sawAuthReject = false
-            var sawPlayable = false
             for (client in chain) {
                 val started = System.currentTimeMillis()
                 val outcome = player(client, videoId, session, maxBitrateKbps, preferMp4)
@@ -450,6 +440,11 @@ object InnerTube {
                         "innertube ${client.label}@${client.host} error=${outcome.error} " +
                             "ms=$ms visitorLen=${session.visitor?.length ?: 0}",
                     )
+                    if (outcome.error.contains("rate-limited")) {
+                        noteRateLimited()
+                        log("innertube extraction cooldown 60s after rate-limit response")
+                        return lastResort
+                    }
                     continue
                 }
                 log(
@@ -460,28 +455,11 @@ object InnerTube {
                         "cookies=${cookieCount(session.cookies)}" +
                         if (outcome.reason.isNotBlank()) " reason=${outcome.reason}" else "",
                 )
-                if (outcome.status == "OK" || outcome.resolved != null) {
-                    sawPlayable = true
-                }
                 if (outcome.status == "LOGIN_REQUIRED") {
-                    // A sign-in prompt from one client (or on one host)
-                    // is not proof the whole exit is walled. Never open
-                    // the breaker while another client has already
-                    // returned a playable session.
+                    // Per-video/per-visitor answer: try the remaining
+                    // identities, then refresh the visitor once.
                     loginRequiredHits++
-                    if (!sawPlayable && loginRequiredHits >= 3) {
-                        markBotWalled()
-                        log(
-                            "innertube bot wall confirmed by $loginRequiredHits clients, " +
-                                "breaker open for 30 min",
-                        )
-                        return lastResort
-                    }
-                    log(
-                        "innertube ${client.label} asked for sign-in, " +
-                            if (sawPlayable) "other clients still playable"
-                            else "trying another client before opening the breaker",
-                    )
+                    log("innertube ${client.label} asked for sign-in, trying another client")
                     continue
                 }
                 if (outcome.httpCode in listOf(400, 401, 403)) {
@@ -494,10 +472,16 @@ object InnerTube {
                         "bitrate=${resolved.bitrate} mime=${resolved.mimeType}",
                 )
                 if (probe in 200..299 || probe == 416) return resolved
-                if (lastResort == null) lastResort = resolved
+                // A 403/404 past the probe offset means the URL dies after
+                // the first megabyte (PO-token cold-start allowance): handing
+                // it to the player produces a few seconds of audio, then a
+                // 403 skip. Only an inconclusive probe (-1) keeps it as a
+                // last resort; definitive rejections fall through to the
+                // other sources (SoundCloud HLS etc.).
+                if (probe == -1 && lastResort == null) lastResort = resolved
             }
-            if (round == 0 && sawAuthReject) {
-                log("innertube refreshing session after auth reject, retrying head clients")
+            if (round == 0 && (sawAuthReject || (loginRequiredHits > 0 && lastResort == null))) {
+                log("innertube refreshing session and visitor, retrying visionOS clients")
                 session = session(context, force = true, log = log)
             } else {
                 break
@@ -574,6 +558,16 @@ object InnerTube {
             )
         }
         val (code, _, text) = response
+        val trimmed = text.trimStart()
+        if (code == 429 || (trimmed.startsWith("<") && code == 403) ||
+            trimmed.contains("automated queries", ignoreCase = true)
+        ) {
+            return PlayerOutcome(
+                httpCode = code, status = "?", reason = "", formats = 0,
+                audio = 0, direct = 0, resolved = null,
+                error = "rate-limited html http=$code",
+            )
+        }
         val root = runCatching { JSONObject(text) }.getOrNull()
             ?: return PlayerOutcome(
                 httpCode = code, status = "?", reason = text.take(100),

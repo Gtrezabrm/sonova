@@ -70,6 +70,15 @@ class PlayerControllerImpl(context: Context) : PlayerController {
 
     private var consecutiveErrors = 0
 
+    // Track id to the HLS URL already tried as a direct MediaItem, so the
+    // container retry happens at most once per resolved URL.
+    private val hlsRetried = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, String>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) =
+                size > 32
+        },
+    )
+
     /** Ids whose resolved stream turned out to be a teaser, so the
      *  controller never silently retries the same 30 second clip. */
     private val previewRejected = HashSet<String>()
@@ -452,9 +461,36 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         Log.w(TAG, "Playback error: ${error.errorCodeName}", error)
         val connected = controller ?: return
         val current = _state.value
+        val failedTrack = current.current
+        // SoundCloud serves some full tracks only as HLS (.m3u8). Resolved
+        // lazily behind unstream://, ExoPlayer opened it as progressive and
+        // reported an unsupported container. Rebuild this one item with
+        // the resolved URL so the factory picks HlsMediaSource, and retry
+        // once without surfacing an error or skipping the track.
+        if (failedTrack != null &&
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+        ) {
+            val input = StreamResolver.inputFor(failedTrack)
+            val resolved = if (!input.isNullOrBlank()) {
+                StreamResolver.cachedUrl(failedTrack.id, input)
+            } else null
+            if (!resolved.isNullOrBlank() && isHlsUrl(resolved) &&
+                hlsRetried.put(failedTrack.id, resolved) != resolved
+            ) {
+                val failedIndex = current.index
+                lastStructuralAtMs = System.currentTimeMillis()
+                val item = failedTrack.toMediaItem(resolved)
+                connected.replaceMediaItem(failedIndex, item)
+                connected.seekTo(failedIndex, current.positionMs.coerceAtLeast(0L))
+                connected.prepare()
+                if (!connected.playWhenReady) connected.play()
+                _state.update { it.copy(isBuffering = true, errorMessage = null) }
+                return
+            }
+        }
         // A cached stream URL may have expired or been rejected. Drop it so
         // the next attempt resolves fresh.
-        current.current?.let { StreamResolver.invalidate(it.id) }
+        failedTrack?.let { StreamResolver.invalidate(it.id) }
         consecutiveErrors++
         val failedIndex = current.index
         val message = errorMessageFor(error, current.current)
@@ -586,6 +622,11 @@ class PlayerControllerImpl(context: Context) : PlayerController {
     }
 
     /** Kind prefixed message the UI localizes, with the track title. */
+    private fun isHlsUrl(url: String): Boolean =
+        runCatching { java.net.URI(url).path }.getOrNull()
+            ?.contains(".m3u8", ignoreCase = true) == true ||
+            url.contains(".m3u8", ignoreCase = true)
+
     private fun errorMessageFor(error: PlaybackException, track: Track?): String {
         val causes = generateSequence<Throwable>(error) { it.cause }
             .mapNotNull { it.message }

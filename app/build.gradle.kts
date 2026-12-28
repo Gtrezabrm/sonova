@@ -12,8 +12,8 @@ android {
         applicationId = "app.unstream.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.0.24"
+        versionCode = 26
+        versionName = "1.0.25"
     }
     buildTypes {
         release {
@@ -69,6 +69,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     val media3 = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
+    // SoundCloud serves some full tracks as HLS playlists (m3u8).
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
