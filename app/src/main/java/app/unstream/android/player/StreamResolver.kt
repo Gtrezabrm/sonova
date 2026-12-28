@@ -217,6 +217,7 @@ object StreamResolver {
         catalogTitle: String? = null,
         catalogArtists: List<String> = emptyList(),
         catalogDurationSec: Int? = null,
+        previewUrl: String? = null,
     ): String {
         if (input.isNullOrBlank()) {
             throw IOException("No source to resolve for track $trackId")
@@ -323,21 +324,70 @@ object StreamResolver {
                         immediate.joinToString(", ") { it.first } +
                         ", audius (staggered)",
                 )
+                // Do NOT runBlocking here. This runs on ExoPlayer's
+                // loader thread, which the player interrupts when it
+                // cancels a previous load; the stale interrupt flag
+                // makes runBlocking throw InterruptedException
+                // (null message) instantly and cancel the race before
+                // any entrant logs. That is exactly the t+2ms
+                // "source race error: null" seen on device. Wait on a
+                // latch instead, clearing and ignoring interrupts.
+                Thread.interrupted()
                 val hit = runCatching {
-                    kotlinx.coroutines.runBlocking {
-                        app.unstream.android.data.AltSources.race(
-                            http = AppGraph.http,
-                            query = query,
-                            title = catalogTitle ?: query,
-                            artists = catalogArtists,
-                            durationSec = catalogDurationSec,
-                            maxKbps = 320,
-                            log = { line -> logLive(line) },
-                            immediate = immediate,
-                        )
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    val result = java.util.concurrent.atomic.AtomicReference<
+                        app.unstream.android.data.AltSources.Hit?>()
+                    val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                    val raceJob = CoroutineScope(
+                        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+                    ).launch {
+                        try {
+                            result.set(
+                                app.unstream.android.data.AltSources.race(
+                                    http = AppGraph.http,
+                                    query = query,
+                                    title = catalogTitle ?: query,
+                                    artists = catalogArtists,
+                                    durationSec = catalogDurationSec,
+                                    maxKbps = 320,
+                                    log = { line -> logLive(line) },
+                                    immediate = immediate,
+                                ),
+                            )
+                        } catch (e: Throwable) {
+                            failure.set(e)
+                        } finally {
+                            latch.countDown()
+                        }
                     }
-                }.onFailure { logLive("source race error: ${it.message}") }
-                    .getOrNull()
+                    val deadline = System.currentTimeMillis() + 30_000L
+                    while (true) {
+                        try {
+                            val remaining = deadline - System.currentTimeMillis()
+                            if (remaining <= 0 || latch.await(
+                                    remaining,
+                                    java.util.concurrent.TimeUnit.MILLISECONDS,
+                                )
+                            ) break
+                        } catch (_: InterruptedException) {
+                            // Stale player interrupt: clear and keep waiting.
+                            Thread.interrupted()
+                            logLive("source race: ignored loader interrupt")
+                        }
+                    }
+                    if (latch.count > 0L) {
+                        raceJob.cancel()
+                        logLive("source race: latch timeout, giving up")
+                    }
+                    failure.get()?.let { throw it }
+                    result.get()
+                }.onFailure {
+                    logLive(
+                        "source race error: ${it.javaClass.name}: ${it.message}\n" +
+                            it.stackTraceToString().lineSequence().take(8)
+                                .joinToString("\n"),
+                    )
+                }.getOrNull()
                 if (hit != null) {
                     synchronized(cache) {
                         cache[trackId] = Entry(input, hit.url, expiryFor(hit.url))
@@ -647,9 +697,15 @@ object StreamResolver {
                     return finalUrl
                 }
 
-                // No preview fallback: handing the player a 30 second
-                // Apple/Deezer teaser looked exactly like a broken song.
-                // Better an honest error the UI explains.
+                // Preview fallback last, clearly logged and never
+                // cached as the full track, so the next play retries
+                // full resolve. Something playing beats silence when
+                // every full source is walled on this network.
+                if (!previewUrl.isNullOrBlank() && !warm) {
+                    logStep("RESULT preview fallback (30s preview), full resolve failed: $lastError")
+                    PlayLog.record(appContext, steps.toString().trim())
+                    return previewUrl
+                }
                 logStep("RESULT fail totalMs=${System.currentTimeMillis() - startedAt}")
                 if (!warm) PlayLog.record(appContext, steps.toString().trim())
                 throw IOException("other: stream resolve failed | ${lastError ?: "unknown"}")
@@ -762,6 +818,7 @@ object StreamResolver {
                 catalogTitle = track.title,
                 catalogArtists = track.artists,
                 catalogDurationSec = track.durationSec,
+                previewUrl = track.previewUrl,
             )
         }
             .onFailure { Log.w(TAG, "Resolve failed for ${track.id}", it) }
@@ -793,6 +850,7 @@ object StreamResolver {
                         catalogTitle = track.title,
                         catalogArtists = track.artists,
                         catalogDurationSec = track.durationSec,
+                        previewUrl = track.previewUrl,
                     )
                 }
                     .onFailure { Log.w(TAG, "Warm resolve failed for ${track.id}: ${it.message}") }

@@ -58,6 +58,7 @@ internal fun Track.playbackUri(resolvedUrl: String? = null): Uri {
         .appendQueryParameter("t", title)
         .appendQueryParameter("ar", artists.joinToString("\n"))
         .appendQueryParameter("d", (durationSec ?: -1).toString())
+        .appendQueryParameter("p", previewUrl ?: "")
         .build()
 }
 

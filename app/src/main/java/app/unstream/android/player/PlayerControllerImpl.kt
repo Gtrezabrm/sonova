@@ -263,7 +263,6 @@ class PlayerControllerImpl(context: Context) : PlayerController {
             // Real length is known only now. If the stream is a teaser
             // (30 second preview, snippet, truncated file) it must not
             // pass as the song: flag the row, surface the reason and skip.
-            if (rejectIfPreview()) return
             consecutiveErrors = 0
             _state.update {
                 it.copy(
