@@ -50,9 +50,10 @@ object AltSources {
         val mimeType: String,
     )
 
-    // Strong HTTP sources answer in 1-4s. Anything slower falls through
-    // to yt-dlp rather than delaying playback on a dead mirror.
-    private const val RACE_TIMEOUT_MS = 5_000L
+    // Full window for slow networks and VPN exits: the working
+    // sources often need well over 5s there, and cutting the race
+    // early leaves only bot-walled yt-dlp, which plays nothing.
+    private const val RACE_TIMEOUT_MS = 20_000L
     private const val STAGGER_MS = 1_500L
 
     private fun isWebUrl(url: String): Boolean {
@@ -121,6 +122,12 @@ object AltSources {
             immediate.forEach { (name, block) -> enter(name, 0, block) }
             enter("audius", STAGGER_MS) {
                 audius(http, query, title, artists, durationSec, log)
+            }
+            enter("piped", STAGGER_MS) {
+                piped(http, query, title, artists, durationSec, maxKbps, log)
+            }
+            enter("invidious", STAGGER_MS) {
+                invidious(http, query, title, artists, durationSec, maxKbps, log)
             }
 
             val pending = entrants.toMutableList()
@@ -335,4 +342,184 @@ object AltSources {
         )
     }
 
+
+    // -----------------------------------------------------------------
+    // Piped instances. Measured Dec 2026: most public instances are
+    // dead or shut down; api.piped.private.coffee searched fine but
+    // its streams endpoint answered 500, its own exit bot-walled.
+    // Kept as short-timeout opportunists: instance health rotates,
+    // and from another network one may answer.
+    // -----------------------------------------------------------------
+
+    private val pipedBases = listOf(
+        "https://api.piped.private.coffee",
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi-libre.kavin.rocks",
+    )
+
+    private suspend fun piped(
+        http: HttpClient,
+        query: String,
+        title: String,
+        artists: List<String>,
+        durationSec: Int?,
+        maxKbps: Int,
+        log: (String) -> Unit,
+    ): Hit? {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        for (base in pipedBases) {
+            val search = runCatching {
+                http.get("$base/search?q=$encoded&filter=videos", timeoutSec = 8)
+            }.getOrNull()
+            if (search == null || !search.isSuccessful) {
+                log("piped $base search http=${search?.code ?: -1}")
+                continue
+            }
+            val items = runCatching {
+                JSONObject(search.body).arr("items")?.objects()
+                    ?.filter { it.s("type") == "stream" }.orEmpty()
+            }.getOrDefault(emptyList())
+            val pick = pickBestMatch(
+                entries = items,
+                catalogTitle = title,
+                catalogArtists = artists,
+                targetSec = durationSec,
+                url = { it.s("url").orEmpty() },
+                title = { it.s("title").orEmpty() },
+                channel = { it.s("uploaderName") },
+                durationSec = { it.i("duration") },
+                viewCount = { it.l("views") },
+                log = { log("piped $it") },
+            ) ?: continue
+            val pickTitle = pick.s("title").orEmpty()
+            val pickArtist = pick.s("uploaderName")
+            val pickDuration = pick.i("duration")
+            if (!accepts(title, artists, durationSec, pickTitle, pickArtist, pickDuration)) {
+                log("piped pick rejected by match gate: $pickTitle / $pickArtist reason=" +
+                    matchRejectionReason(title, artists, durationSec, pickTitle, pickArtist, pickDuration))
+                continue
+            }
+            val videoId = InnerTube.videoIdOf(
+                "https://www.youtube.com" + pick.s("url").orEmpty(),
+            ) ?: continue
+            val streams = runCatching {
+                http.get("$base/streams/$videoId", timeoutSec = 10)
+            }.getOrNull()
+            if (streams == null || !streams.isSuccessful) {
+                log("piped $base streams http=${streams?.code ?: -1}")
+                continue
+            }
+            val audio = runCatching {
+                JSONObject(streams.body).arr("audioStreams")?.objects().orEmpty()
+            }.getOrDefault(emptyList())
+                .mapNotNull { row ->
+                    val url = row.s("url") ?: return@mapNotNull null
+                    Triple(url, (row.i("bitrate") ?: 0) / 1000, row.s("mimeType").orEmpty())
+                }
+                .filter { isWebUrl(it.first) }
+                .sortedBy { it.second }
+            if (audio.isEmpty()) continue
+            val chosen = audio.lastOrNull { it.second <= maxKbps } ?: audio.first()
+            return Hit(
+                source = "piped",
+                url = chosen.first,
+                title = pickTitle,
+                artist = pickArtist,
+                durationSec = pickDuration,
+                bitrateKbps = chosen.second.takeIf { it > 0 },
+                mimeType = chosen.third.substringBefore(';').ifBlank { "audio/mp4" },
+            )
+        }
+        return null
+    }
+
+    // -----------------------------------------------------------------
+    // Invidious instances. The public list currently marks every
+    // instance api=false and the big ones answer 403 to API calls,
+    // so this is a long shot kept for networks and instances where
+    // the API is open. Streams go through latest_version with
+    // local=true so bytes proxy through the instance instead of a
+    // googlevideo URL minted for its IP.
+    // -----------------------------------------------------------------
+
+    private val invidiousBases = listOf(
+        "https://inv.nadeko.net",
+        "https://invidious.nerdvpn.de",
+        "https://invidious.tiekoetter.com",
+    )
+
+    private suspend fun invidious(
+        http: HttpClient,
+        query: String,
+        title: String,
+        artists: List<String>,
+        durationSec: Int?,
+        maxKbps: Int,
+        log: (String) -> Unit,
+    ): Hit? {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        for (base in invidiousBases) {
+            val search = runCatching {
+                http.get("$base/api/v1/search?q=$encoded&type=video", timeoutSec = 8)
+            }.getOrNull()
+            if (search == null || !search.isSuccessful) {
+                log("invidious $base search http=${search?.code ?: -1}")
+                continue
+            }
+            val items = runCatching {
+                org.json.JSONArray(search.body).objects()
+                    .filter { it.s("type") == "video" }
+            }.getOrDefault(emptyList())
+            val pick = pickBestMatch(
+                entries = items,
+                catalogTitle = title,
+                catalogArtists = artists,
+                targetSec = durationSec,
+                url = { it.s("videoId").orEmpty() },
+                title = { it.s("title").orEmpty() },
+                channel = { it.s("author") },
+                durationSec = { it.i("lengthSeconds") },
+                viewCount = { it.l("viewCount") },
+                log = { log("invidious $it") },
+            ) ?: continue
+            val pickTitle = pick.s("title").orEmpty()
+            val pickArtist = pick.s("author")
+            val pickDuration = pick.i("lengthSeconds")
+            val videoId = pick.s("videoId") ?: continue
+            if (!accepts(title, artists, durationSec, pickTitle, pickArtist, pickDuration)) {
+                log("invidious pick rejected by match gate: $pickTitle / $pickArtist reason=" +
+                    matchRejectionReason(title, artists, durationSec, pickTitle, pickArtist, pickDuration))
+                continue
+            }
+            val video = runCatching {
+                http.get("$base/api/v1/videos/$videoId", timeoutSec = 10)
+            }.getOrNull()
+            if (video == null || !video.isSuccessful) {
+                log("invidious $base video http=${video?.code ?: -1}")
+                continue
+            }
+            val formats = runCatching {
+                JSONObject(video.body).arr("adaptiveFormats")?.objects().orEmpty()
+            }.getOrDefault(emptyList())
+                .filter { it.s("type").orEmpty().startsWith("audio") }
+                .mapNotNull { row ->
+                    val itag = row.s("itag") ?: return@mapNotNull null
+                    val kbps = (row.s("bitrate")?.toIntOrNull() ?: 0) / 1000
+                    Triple(itag, kbps, row.s("type").orEmpty())
+                }
+                .sortedBy { it.second }
+            if (formats.isEmpty()) continue
+            val chosen = formats.lastOrNull { it.second <= maxKbps } ?: formats.first()
+            return Hit(
+                source = "invidious",
+                url = "$base/latest_version?id=$videoId&itag=${chosen.first}&local=true",
+                title = pickTitle,
+                artist = pickArtist,
+                durationSec = pickDuration,
+                bitrateKbps = chosen.second.takeIf { it > 0 },
+                mimeType = chosen.third.substringBefore(';').ifBlank { "audio/mp4" },
+            )
+        }
+        return null
+    }
 }
