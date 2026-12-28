@@ -20,11 +20,8 @@ class UnstreamApp : Application(), ImageLoaderFactory {
         // Load saved equalizer and loudness choices before playback starts
         // so Settings can show and edit them even with nothing playing.
         AudioEffects.init(this)
-        // Pre-warm yt-dlp after first frame so first play does not pay
-        // the one-time Python unpack. Delayed so launch stays fast.
-        android.os.Handler(mainLooper).postDelayed({
-            runCatching { AppGraph.ytDlp.warmUp() }
-        }, 1_500)
+        // yt-dlp initializes on first use: unpacking Python at launch made
+        // the app heavy when most plays resolve over HTTP/InnerTube.
     }
 
     override fun newImageLoader(): ImageLoader {

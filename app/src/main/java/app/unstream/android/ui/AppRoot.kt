@@ -34,6 +34,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +71,8 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
@@ -417,9 +421,23 @@ private fun AppContent(
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // M3 adaptive navigation: compact windows keep the bottom bar,
+        // medium/expanded windows move destinations to a start-side rail.
+        val wideLayout = maxWidth >= 600.dp
         ExpressiveBackdrop(Modifier.statusBarsPadding())
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxSize().statusBarsPadding()) {
+            if (wideLayout) {
+                NavRail(
+                    tab = tab,
+                    activeDownloads = activeDownloads,
+                    onSelect = { selected ->
+                        tab = selected
+                        collectionStack.clear()
+                    },
+                )
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
                     targetState = tab,
@@ -525,7 +543,7 @@ private fun AppContent(
                 MiniPlayer(controller = controller, onOpen = { showPlayer = true })
                 Spacer(Modifier.height(6.dp))
             }
-            if (!imeVisible) {
+            if (!imeVisible && !wideLayout) {
                 BottomNav(
                     tab = tab,
                     activeDownloads = activeDownloads,
@@ -535,8 +553,8 @@ private fun AppContent(
                     },
                 )
             }
+            }
         }
-
 
         AnimatedVisibility(
             visible = showPlayer,
@@ -770,16 +788,7 @@ private fun BottomNav(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
     val s = LocalStrings.current
     val haptics = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
-    val items = listOf(
-        Triple(Icons.Filled.Home to Icons.Outlined.Home, s.home, 0),
-        Triple(Icons.Filled.LibraryMusic to Icons.Outlined.LibraryMusic, s.library, 0),
-        Triple(
-            Icons.AutoMirrored.Filled.QueueMusic to Icons.AutoMirrored.Outlined.QueueMusic,
-            s.playlists, 0,
-        ),
-        Triple(Icons.Filled.Download to Icons.Outlined.Download, s.downloads, activeDownloads),
-        Triple(Icons.Filled.Settings to Icons.Outlined.Settings, s.settings, 0),
-    )
+    val items = navEntries(s, activeDownloads)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
             .navigationBarsPadding().padding(bottom = 6.dp),
@@ -792,7 +801,9 @@ private fun BottomNav(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items.forEachIndexed { index, (icons, label, badge) ->
+            items.forEachIndexed { index, item ->
+                val label = item.label
+                val badge = item.badge
                 val selected = tab == index
                 val interaction = remember { MutableInteractionSource() }
                 val shape = rememberPressShape(interaction, rest = 18.dp, pressed = 13.dp)
@@ -842,7 +853,7 @@ private fun BottomNav(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
                         },
                     ) {
                         Icon(
-                            if (selected) icons.first else icons.second,
+                            if (selected) item.selected else item.unselected,
                             contentDescription = label,
                             modifier = Modifier.size(19.dp),
                             tint = contentColor,
@@ -875,6 +886,76 @@ private fun BottomNav(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+private data class NavEntry(
+    val selected: ImageVector,
+    val unselected: ImageVector,
+    val label: String,
+    val badge: Int,
+)
+
+private fun navEntries(s: Strings, activeDownloads: Int): List<NavEntry> = listOf(
+    NavEntry(Icons.Filled.Home, Icons.Outlined.Home, s.home, 0),
+    NavEntry(Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic, s.library, 0),
+    NavEntry(
+        Icons.AutoMirrored.Filled.QueueMusic, Icons.AutoMirrored.Outlined.QueueMusic,
+        s.playlists, 0,
+    ),
+    NavEntry(Icons.Filled.Download, Icons.Outlined.Download, s.downloads, activeDownloads),
+    NavEntry(Icons.Filled.Settings, Icons.Outlined.Settings, s.settings, 0),
+)
+
+/** Adaptive navigation rail for medium and wider windows. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NavRail(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
+    val s = LocalStrings.current
+    val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
+    NavigationRail(
+        modifier = Modifier.fillMaxHeight().navigationBarsPadding(),
+        containerColor = scheme.surfaceContainerLow.copy(alpha = 0.96f),
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        Spacer(Modifier.height(8.dp))
+        navEntries(s, activeDownloads).forEachIndexed { index, item ->
+            val selected = tab == index
+            NavigationRailItem(
+                selected = selected,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(index)
+                },
+                icon = {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Icon(
+                            if (selected) item.selected else item.unselected,
+                            contentDescription = item.label,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        if (item.badge > 0) {
+                            Box(
+                                Modifier.offset(x = 8.dp, y = (-4).dp)
+                                    .heightIn(min = 15.dp).widthIn(min = 15.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(scheme.tertiary)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    s.n(if (item.badge > 99) "99+" else item.badge.toString()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onTertiary, maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                },
+                label = { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
         }
     }
 }

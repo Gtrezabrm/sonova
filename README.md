@@ -12,7 +12,7 @@
 </p>
 
 Sonova is a free, no-account Android music app: search every major catalog at once
-(or paste a link), stream instantly, download **tagged MP3 files with cover art and
+(or paste a link), stream instantly, download **tagged audio files with cover art and
 lyrics**, identify songs playing around you, and spin up Spotify-style radio
 stations — all in English and Persian (full RTL).
 
@@ -66,8 +66,9 @@ stations — all in English and Persian (full RTL).
   stays even. Queue, position and modes survive restarts.
 
 ### Downloads
-- Tagged audio at **128, 192 or 320 kbps MP3**, or the original stream without
-  re-encoding. Cover art and lyrics are written into the tags; files land in
+- Tagged audio at up to **128, 192 or 320 kbps** (the highest source bitrate
+  under your cap, no lossy re-encoding), or the original stream untouched.
+  Cover art and lyrics are written into the tags; files land in
   `Music/Unstream` via MediaStore so every player finds them.
 - Matching prefers the official upload over remixes, live versions and covers.
   Several engines race (native sources, InnerTube, yt-dlp) with a strict match
@@ -114,15 +115,16 @@ stations — all in English and Persian (full RTL).
 
 ## Download
 
-Latest release (v1.0.23) — Material 3 Expressive redesign, Explore playlists and
-honest full-stream playback:
+Latest release (v1.0.24) — much smaller and faster (no bundled FFmpeg, no x86
+emulator runtimes), fixed YouTube/SoundCloud playback fallback and a whole-app
+Material Design 3 audit (adaptive navigation rail, reduced-motion support):
 
-- **Universal** (works on every phone): [sonova-v1.0.23-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-universal.apk)
-- **arm64** (smaller, most phones): [sonova-v1.0.23-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-arm64.apk)
-- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.23-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-armeabi-v7a.apk)
+- **Universal** (works on every phone): [sonova-v1.0.24-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-universal.apk)
+- **arm64** (smaller, most phones): [sonova-v1.0.24-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-arm64.apk)
+- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.24-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.24/sonova-v1.0.24-armeabi-v7a.apk)
 
 > Upgrading from v1.0.21 or older? The old signing key was lost, so uninstall the
-> old copy once before installing v1.0.23. Upgrades from v1.0.22 install normally.
+> old copy once before installing. Upgrades from v1.0.22 or v1.0.23 install normally.
 
 [All versions are on the Releases page](https://github.com/sudoRmMyLife/sonova/releases).
 This app is not on Google Play. To install, download the APK and allow your

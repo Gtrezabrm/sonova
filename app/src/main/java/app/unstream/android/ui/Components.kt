@@ -247,17 +247,20 @@ fun SourceBadge(source: Source, modifier: Modifier = Modifier) {
 @Composable
 fun PlayingBars(modifier: Modifier = Modifier, animated: Boolean = true) {
     val color = MaterialTheme.colorScheme.primary
-    val transition = rememberInfiniteTransition(label = "playingBars")
+    val motion = animated && !rememberReducedMotion()
+    val transition = if (motion) rememberInfiniteTransition(label = "playingBars") else null
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
         listOf(7, 14, 10, 16).forEachIndexed { index, base ->
-            val fraction by transition.animateFloat(
-                initialValue = 0.4f, targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    tween(420 + (index % 3) * 130), RepeatMode.Reverse,
-                ),
-                label = "bar$index",
-            )
-            val height = if (animated) (base * fraction).dp else base.dp
+            val height = if (transition != null) {
+                val fraction = transition.animateFloat(
+                    initialValue = 0.4f, targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        tween(420 + (index % 3) * 130), RepeatMode.Reverse,
+                    ),
+                    label = "bar$index",
+                )
+                (base * fraction.value).dp
+            } else base.dp
             Box(
                 Modifier.width(3.dp).height(height).clip(RoundedCornerShape(2.dp))
                     .background(color),
@@ -269,16 +272,20 @@ fun PlayingBars(modifier: Modifier = Modifier, animated: Boolean = true) {
 /** Pulsing red LIVE pill for radio playback. */
 @Composable
 fun LiveBadge(modifier: Modifier = Modifier, label: String = LocalStrings.current.live) {
-    val transition = rememberInfiniteTransition(label = "livePulse")
-    val alpha by transition.animateFloat(
-        initialValue = 0.35f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "liveDot",
-    )
+    val scheme = MaterialTheme.colorScheme
+    val motion = !rememberReducedMotion()
+    val transition = if (motion) rememberInfiniteTransition(label = "livePulse") else null
+    val alpha = if (transition != null) {
+        transition.animateFloat(
+            initialValue = 0.35f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "liveDot",
+        ).value
+    } else 1f
     Surface(
         modifier = modifier, shape = RoundedCornerShape(50),
-        color = Color(0xFFFF3B4E).copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, Color(0xFFFF3B4E).copy(alpha = 0.45f)),
+        color = scheme.errorContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.55f)),
     ) {
         Row(
             Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -286,12 +293,12 @@ fun LiveBadge(modifier: Modifier = Modifier, label: String = LocalStrings.curren
         ) {
             Box(
                 Modifier.size(7.dp).clip(CircleShape)
-                    .background(Color(0xFFFF3B4E).copy(alpha = alpha)),
+                    .background(scheme.error.copy(alpha = alpha)),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 label, style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFFF5C6B), fontWeight = FontWeight.Bold, maxLines = 1,
+                color = scheme.error, fontWeight = FontWeight.Bold, maxLines = 1,
             )
         }
     }
@@ -322,6 +329,7 @@ fun DiscoverActionCard(
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
+                role = Role.Button,
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -417,6 +425,7 @@ fun TrackRow(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
+                role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick?.let {
                     { haptics.performHapticFeedback(HapticFeedbackType.LongPress); it() }
@@ -702,17 +711,6 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "emptyState")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(38000, easing = LinearEasing)),
-        label = "emptySpin",
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.94f, targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(3200), RepeatMode.Reverse),
-        label = "emptyBreathe",
-    )
     val bloom = MaterialShapes.Flower.toShape()
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
@@ -722,9 +720,7 @@ fun EmptyState(
             Box(
                 Modifier.size(120.dp)
                     .graphicsLayer {
-                        rotationZ = spin
-                        scaleX = breathe
-                        scaleY = breathe
+                        rotationZ = 18f
                         alpha = 0.26f
                     }
                     .background(
@@ -794,11 +790,15 @@ fun ErrorState(message: String, hint: String, onRetry: () -> Unit, modifier: Mod
 @Composable
 fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(
-        initialValue = 0.4f, targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "skeletonAlpha",
-    )
+    val motion = !rememberReducedMotion()
+    val transition = if (motion) rememberInfiniteTransition(label = "skeleton") else null
+    val alpha = if (transition != null) {
+        transition.animateFloat(
+            initialValue = 0.4f, targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+            label = "skeletonAlpha",
+        ).value
+    } else 0.7f
     Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(count) {
             Box(

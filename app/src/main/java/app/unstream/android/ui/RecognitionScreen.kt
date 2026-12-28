@@ -512,19 +512,30 @@ private fun MicOrb(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "micOrb")
-    val pulse by transition.animateFloat(
-        initialValue = 0.86f, targetValue = 1.14f,
-        animationSpec = infiniteRepeatable(
-            tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse,
-        ),
-        label = "pulse",
-    )
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
-        label = "spin",
-    )
+    // Animate only while recording or analyzing: an idle orb must not
+    // drive a 60 fps transition.
+    val pulse: Float
+    val spin: Float
+    if ((listening || analyzing) && !rememberReducedMotion()) {
+        val transition = rememberInfiniteTransition(label = "micOrb")
+        val animatedPulse by transition.animateFloat(
+            initialValue = 0.86f, targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(
+                tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse,
+            ),
+            label = "pulse",
+        )
+        val animatedSpin by transition.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+            label = "spin",
+        )
+        pulse = animatedPulse
+        spin = animatedSpin
+    } else {
+        pulse = 1f
+        spin = 0f
+    }
     val loudness = if (listening) level.coerceIn(0f, 1f) else 0f
     Box(
         modifier = modifier.size(248.dp)
@@ -774,17 +785,11 @@ private fun OutcomeMessage(
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val spin = rememberInfiniteTransition(label = "outcomeBloom")
-        val angle by spin.animateFloat(
-            initialValue = 0f, targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(42000, easing = LinearEasing)),
-            label = "outcomeBloomSpin",
-        )
         val bloom = MaterialShapes.Flower.toShape()
         Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(132.dp)
-                    .graphicsLayer { rotationZ = angle; alpha = 0.22f }
+                    .graphicsLayer { rotationZ = 18f; alpha = 0.22f }
                     .background(
                         Brush.linearGradient(
                             listOf(scheme.primary, scheme.tertiary, scheme.secondary),

@@ -19,7 +19,7 @@ object PlayLog {
         runCatching {
             context.applicationContext
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY, report.take(12_000)).commit()
+                .edit().putString(KEY, report.take(12_000)).apply()
         }
     }
 

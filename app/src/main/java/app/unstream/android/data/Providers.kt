@@ -852,12 +852,17 @@ class SoundCloudProvider(context: Context, private val http: HttpClient) {
         ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val seen = mutableSetOf<Long>()
         val rows = variants.flatMap { variant ->
-            runCatching {
+            try {
                 apiGet(
                     "/search/tracks",
                     mapOf("q" to variant, "limit" to "20", "offset" to "0"),
                 ).arr("collection")?.objects().orEmpty()
-            }.getOrDefault(emptyList())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("soundcloud search error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                emptyList()
+            }
         }.filter { row ->
             val id = row.l("id")
             (id == null || seen.add(id)) &&

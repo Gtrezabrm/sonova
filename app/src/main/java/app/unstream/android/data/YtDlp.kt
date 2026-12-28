@@ -1,7 +1,6 @@
 package app.unstream.android.data
 
 import android.content.Context
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
@@ -64,9 +63,10 @@ data class YtCollection(
  * Wrapper around youtubedl-android. This engine is the single owner of
  * yt-dlp initialization for search, downloads and stream resolving: every
  * caller goes through [ensureInit], never YoutubeDL.init directly.
- * Initialization is lazy and off the main thread (first use unpacks Python
- * and ffmpeg). At most 3 yt-dlp processes run at once, which keeps a 4 GB
- * phone responsive while downloads (2) and one search can overlap.
+ * Initialization is lazy and off the main thread (first use unpacks Python).
+ * At most 3 yt-dlp processes run at once, which keeps a 4 GB phone
+ * responsive while downloads (2) and one search can overlap. Audio is
+ * downloaded in its source format (m4a/opus) without FFmpeg transcoding.
  */
 class YtDlpEngine(context: Context) {
     private val appContext = context.applicationContext
@@ -109,7 +109,7 @@ class YtDlpEngine(context: Context) {
         runCatching {
             appContext.getSharedPreferences("unstream_diag", Context.MODE_PRIVATE)
                 .edit().putString("last_init_report", initSteps.toString().take(12_000))
-                .commit()
+                .apply()
         }
     }
 
@@ -158,6 +158,7 @@ class YtDlpEngine(context: Context) {
                 try {
                     initStep("init start, checking bundled yt-dlp $BUNDLED_YTDLP_VERSION")
                     replaceStaleBundledBinary()
+                    repairBrokenPythonCache()
                     initStep("stale binary check done")
                     val cached = listOf(appContext.noBackupFilesDir, appContext.filesDir)
                         .any { java.io.File(it, "youtubedl-android/packages/python").exists() }
@@ -166,10 +167,7 @@ class YtDlpEngine(context: Context) {
                         else "no cached runtime, YoutubeDL.init will unpack Python (one time)",
                     )
                     YoutubeDL.getInstance().init(appContext)
-                    initStep("YoutubeDL.init returned, FFmpeg skipped for streaming")
-                    // FFmpeg is not initialized here: streaming and search
-                    // never need it, and its unpack is the heavy half.
-                    // Downloads call ensureFfmpeg separately.
+                    initStep("YoutubeDL.init returned")
                     initialized = true
                     _initError.value = null
                     _version.value = version()
@@ -193,23 +191,6 @@ class YtDlpEngine(context: Context) {
                 "network: yt-dlp init still running after ${timeoutMs / 1000}s " +
                     "(${_initProgress.value}, elapsed ${initElapsedMs() / 1000}s)",
             )
-        }
-    }
-
-    @Volatile private var ffmpegReady = false
-    private val ffmpegMutex = Mutex()
-
-    /** FFmpeg unpack, only for downloads that convert audio. */
-    suspend fun ensureFfmpeg() {
-        if (ffmpegReady) return
-        ffmpegMutex.withLock {
-            if (ffmpegReady) return
-            _initProgress.value = "unpacking FFmpeg for downloads"
-            withContext(Dispatchers.IO) {
-                runCatching { FFmpeg.getInstance().init(appContext) }
-            }
-            ffmpegReady = true
-            if (initialized) _initProgress.value = "yt-dlp and FFmpeg ready"
         }
     }
 
@@ -249,6 +230,27 @@ class YtDlpEngine(context: Context) {
         }
     }
 
+    /**
+     * A first unpack killed mid-write (task swiped, low storage) leaves
+     * a Python tree of zero-byte files that the library never repairs,
+     * so every yt-dlp run fails to link. Detect and re-unpack once.
+     */
+    private fun repairBrokenPythonCache() {
+        for (root in listOf(appContext.noBackupFilesDir, appContext.filesDir)) {
+            val base = java.io.File(root, "youtubedl-android")
+            val lib = java.io.File(base, "packages/python/usr/lib")
+            if (lib.isDirectory && lib.listFiles()?.any { it.isFile && it.length() == 0L } == true) {
+                initStep("broken python cache (zero-byte files), deleting to re-unpack")
+                runCatching { java.io.File(base, "packages/python").deleteRecursively() }
+            }
+            val binary = java.io.File(base, "yt-dlp/yt-dlp")
+            if (binary.exists() && binary.length() == 0L) {
+                initStep("broken yt-dlp binary (zero bytes), deleting")
+                runCatching { binary.delete() }
+            }
+        }
+    }
+
     fun newProcessId(): String = "unstream-" + UUID.randomUUID().toString()
 
     fun destroyProcess(processId: String) {
@@ -264,11 +266,9 @@ class YtDlpEngine(context: Context) {
         request: YoutubeDLRequest,
         processId: String,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
-        needsFfmpeg: Boolean = false,
         onProgress: (Float, Long, String) -> Unit = { _, _, _ -> },
     ): YoutubeDLResponse {
         ensureInit()
-        if (needsFfmpeg) ensureFfmpeg()
         // Permit wait counts against the timeout: zombie processes
         // holding every permit must fail this caller with an exact
         // error, never queue it forever behind a wedged engine.

@@ -24,7 +24,9 @@ import org.json.JSONObject
  * TVHTML5 (tv_samsung), WEB (web_safari) and MWEB answer UNPLAYABLE
  * "page needs to be reloaded" without BotGuard attestation, so they
  * sit at the end of the chain as last resorts for networks where
- * they behave differently.
+ * they behave differently. music.youtube.com is left out: it answers
+ * LOGIN_REQUIRED on exits where www.youtube.com still resolves, and
+ * those false walls used to trip the breaker for the working host.
  *
  * Session coherence matters more than client choice on a bot-walled
  * VPN exit: visitorData, the VISITOR_INFO1_LIVE cookie family and
@@ -119,8 +121,6 @@ object InnerTube {
     private val clients = listOf(
         visionOs,
         androidVr,
-        visionOs.copy(label = "visionos-music", host = "music.youtube.com"),
-        androidVr.copy(label = "android-vr-music", host = "music.youtube.com"),
         Client(
             label = "ios",
             name = "IOS",
@@ -438,8 +438,9 @@ object InnerTube {
         var lastResort: Resolved? = null
         var loginRequiredHits = 0
         for (round in 0..1) {
-            val chain = if (round == 0) clients else clients.take(4)
+            val chain = if (round == 0) clients else clients.take(2)
             var sawAuthReject = false
+            var sawPlayable = false
             for (client in chain) {
                 val started = System.currentTimeMillis()
                 val outcome = player(client, videoId, session, maxBitrateKbps, preferMp4)
@@ -459,13 +460,16 @@ object InnerTube {
                         "cookies=${cookieCount(session.cookies)}" +
                         if (outcome.reason.isNotBlank()) " reason=${outcome.reason}" else "",
                 )
+                if (outcome.status == "OK" || outcome.resolved != null) {
+                    sawPlayable = true
+                }
                 if (outcome.status == "LOGIN_REQUIRED") {
-                    // One client being asked to sign in is not proof the
-                    // whole exit is walled (a single client family can
-                    // rotate its gate). Confirm with a second client
-                    // before opening the breaker for every candidate.
+                    // A sign-in prompt from one client (or on one host)
+                    // is not proof the whole exit is walled. Never open
+                    // the breaker while another client has already
+                    // returned a playable session.
                     loginRequiredHits++
-                    if (loginRequiredHits >= 2) {
+                    if (!sawPlayable && loginRequiredHits >= 3) {
                         markBotWalled()
                         log(
                             "innertube bot wall confirmed by $loginRequiredHits clients, " +
@@ -475,7 +479,8 @@ object InnerTube {
                     }
                     log(
                         "innertube ${client.label} asked for sign-in, " +
-                            "trying another client before opening the breaker",
+                            if (sawPlayable) "other clients still playable"
+                            else "trying another client before opening the breaker",
                     )
                     continue
                 }

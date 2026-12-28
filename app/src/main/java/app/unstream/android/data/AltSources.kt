@@ -50,7 +50,9 @@ object AltSources {
         val mimeType: String,
     )
 
-    private const val RACE_TIMEOUT_MS = 20_000L
+    // Strong sources answer in 1-3s. Waiting 20s on dead Piped/Invidious
+    // hosts delayed the yt-dlp SoundCloud fallback by 15s on failures.
+    private const val RACE_TIMEOUT_MS = 7_000L
     private const val STAGGER_MS = 1_500L
 
     private fun isWebUrl(url: String): Boolean {
@@ -195,11 +197,16 @@ object AltSources {
         for (variant in sourceQueryVariants(query, title, artists)) {
         val encoded = URLEncoder.encode(variant, "UTF-8")
         for (base in jioBases) {
-            val result = runCatching {
+            val result = try {
                 http.get("$base/search/songs?query=$encoded", timeoutSec = 10)
-            }.getOrNull()
-            if (result == null || !result.isSuccessful) {
-                log("jiosaavn $base http=${result?.code ?: -1}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("jiosaavn $base error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                continue
+            }
+            if (!result.isSuccessful) {
+                log("jiosaavn $base http=${result.code}")
                 continue
             }
             val rows = runCatching {
@@ -279,15 +286,20 @@ object AltSources {
         log: (String) -> Unit,
     ): Hit? {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val result = runCatching {
+        val result = try {
             http.get(
                 "https://discoveryprovider.audius.co/v1/tracks/search" +
                     "?query=$encoded&app_name=Sonova",
                 timeoutSec = 10,
             )
-        }.getOrNull()
-        if (result == null || !result.isSuccessful) {
-            log("audius http=${result?.code ?: -1}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            log("audius error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+            return null
+        }
+        if (!result.isSuccessful) {
+            log("audius http=${result.code}")
             return null
         }
         val rows = runCatching {
@@ -351,11 +363,16 @@ object AltSources {
     ): Hit? {
         val encoded = URLEncoder.encode(query, "UTF-8")
         for (base in pipedBases) {
-            val search = runCatching {
+            val search = try {
                 http.get("$base/search?q=$encoded&filter=videos", timeoutSec = 8)
-            }.getOrNull()
-            if (search == null || !search.isSuccessful) {
-                log("piped $base search http=${search?.code ?: -1}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("piped $base search error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                continue
+            }
+            if (!search.isSuccessful) {
+                log("piped $base search http=${search.code}")
                 continue
             }
             val items = runCatching {
@@ -385,11 +402,16 @@ object AltSources {
             val videoId = InnerTube.videoIdOf(
                 "https://www.youtube.com" + pick.s("url").orEmpty(),
             ) ?: continue
-            val streams = runCatching {
+            val streams = try {
                 http.get("$base/streams/$videoId", timeoutSec = 10)
-            }.getOrNull()
-            if (streams == null || !streams.isSuccessful) {
-                log("piped $base streams http=${streams?.code ?: -1}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("piped $base streams error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                continue
+            }
+            if (!streams.isSuccessful) {
+                log("piped $base streams http=${streams.code}")
                 continue
             }
             val audio = runCatching {
@@ -442,11 +464,16 @@ object AltSources {
     ): Hit? {
         val encoded = URLEncoder.encode(query, "UTF-8")
         for (base in invidiousBases) {
-            val search = runCatching {
+            val search = try {
                 http.get("$base/api/v1/search?q=$encoded&type=video", timeoutSec = 8)
-            }.getOrNull()
-            if (search == null || !search.isSuccessful) {
-                log("invidious $base search http=${search?.code ?: -1}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("invidious $base search error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                continue
+            }
+            if (!search.isSuccessful) {
+                log("invidious $base search http=${search.code}")
                 continue
             }
             val items = runCatching {
@@ -474,11 +501,16 @@ object AltSources {
                     matchRejectionReason(title, artists, durationSec, pickTitle, pickArtist, pickDuration))
                 continue
             }
-            val video = runCatching {
+            val video = try {
                 http.get("$base/api/v1/videos/$videoId", timeoutSec = 10)
-            }.getOrNull()
-            if (video == null || !video.isSuccessful) {
-                log("invidious $base video http=${video?.code ?: -1}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("invidious $base video error=${e.javaClass.simpleName}: ${e.message?.take(100)}")
+                continue
+            }
+            if (!video.isSuccessful) {
+                log("invidious $base video http=${video.code}")
                 continue
             }
             val formats = runCatching {

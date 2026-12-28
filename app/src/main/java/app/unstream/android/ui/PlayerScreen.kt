@@ -390,14 +390,6 @@ private fun PlayerScreenContent(
                 targetValue = if (state.isPlaying) 1f else 0.93f,
                 animationSpec = tween(320), label = "artworkScale",
             )
-            val glowTransition = rememberInfiniteTransition(label = "artGlow")
-            val glowPulse by glowTransition.animateFloat(
-                initialValue = 0.9f, targetValue = 1.12f,
-                animationSpec = infiniteRepeatable(
-                    tween(4200, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse,
-                ),
-                label = "artGlowPulse",
-            )
             Box(
                 Modifier.height(paneHeight).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -405,8 +397,6 @@ private fun PlayerScreenContent(
                 Box(
                     Modifier.size(paneHeight * 0.88f)
                         .graphicsLayer {
-                            scaleX = glowPulse
-                            scaleY = glowPulse
                             alpha = if (state.isPlaying) 0.36f else 0.2f
                         }
                         .background(
@@ -987,23 +977,12 @@ private fun PlayerBackdrop(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
     val base = if (dark) 0.12f else 0.06f
-    val transition = rememberInfiniteTransition(label = "playerBackdrop")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(52000, easing = LinearEasing)),
-        label = "playerSpin",
-    )
-    val spinBack by transition.animateFloat(
-        initialValue = 360f, targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(68000, easing = LinearEasing)),
-        label = "playerSpinBack",
-    )
     val burst = MaterialShapes.SoftBurst.toShape()
     val flower = MaterialShapes.Flower.toShape()
     Box(modifier.clipToBounds()) {
         Box(
             Modifier.align(Alignment.TopStart).offset(x = (-110).dp, y = 40.dp).size(300.dp)
-                .graphicsLayer { rotationZ = spin; alpha = base }
+                .graphicsLayer { rotationZ = 20f; alpha = base }
                 .background(
                     Brush.linearGradient(listOf(scheme.tertiary, scheme.primary)),
                     burst,
@@ -1011,7 +990,7 @@ private fun PlayerBackdrop(modifier: Modifier = Modifier) {
         )
         Box(
             Modifier.align(Alignment.BottomEnd).offset(x = 110.dp, y = (-60).dp).size(320.dp)
-                .graphicsLayer { rotationZ = spinBack; alpha = base * 0.85f }
+                .graphicsLayer { rotationZ = -24f; alpha = base * 0.85f }
                 .background(
                     Brush.linearGradient(listOf(scheme.primary, scheme.secondary)),
                     flower,
@@ -1320,24 +1299,11 @@ private fun LyricsPane(
 @Composable
 private fun RadioLiveStrip(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "radioLiveStrip")
-    val pulsing by transition.animateFloat(
-        initialValue = 0.55f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(1100, easing = LinearEasing),
-            androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "radioLivePulse",
-    )
     Box(
         modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))
             .background(
                 Brush.horizontalGradient(
-                    listOf(
-                        scheme.primary.copy(alpha = pulsing),
-                        scheme.tertiary.copy(alpha = pulsing),
-                        scheme.primary.copy(alpha = pulsing),
-                    ),
+                    listOf(scheme.primary, scheme.tertiary, scheme.primary),
                 ),
             ),
     )

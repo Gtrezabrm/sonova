@@ -653,11 +653,18 @@ class DownloadManagerImpl(
                 .filter { it.isNotBlank() }.joinToString(" - "),
         )
 
+        val kbps = job.quality.kbps
+        val format = if (kbps == null) {
+            "bestaudio[ext=m4a]/bestaudio/best"
+        } else {
+            // Source bitrate ceiling, no FFmpeg conversion: m4a/opus is
+            // taggable and plays everywhere, and dropping FFmpeg saves
+            // ~35 MB per ABI and the unpack at download start.
+            "bestaudio[ext=m4a][abr<=$kbps]/bestaudio[abr<=$kbps]/bestaudio[ext=m4a]/bestaudio/best"
+        }
         val request = YoutubeDLRequest(url).apply {
             addSolverOptions()
-            // Prefer m4a when the source offers it: taggable everywhere,
-            // with bestaudio/best fallback when only webm/opus exists.
-            addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+            addOption("-f", format)
             addOption("-o", File(dir, "$stem.%(ext)s").absolutePath)
             addOption("--no-playlist")
             addOption("--no-warnings")
@@ -665,37 +672,25 @@ class DownloadManagerImpl(
             addOption("--retries", "5")
             addOption("--fragment-retries", "5")
             addOption("--socket-timeout", "15")
-            addOption("--extract-audio")
-            if (job.quality == Quality.ORIGINAL) {
-                // Keeps the source stream, remuxing containers (webm to opus,
-                // mp4 to m4a) without re-encoding when the codec allows.
-                addOption("--audio-format", "best")
-            } else {
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "${job.quality.kbps}K")
-            }
         }
 
         updateJobIfCurrent(job.id, generation) {
             it.copy(state = DownloadState.DOWNLOADING, progress = 0f, etaSec = null)
         }
-        ytDlp.execute(request, processId(job.id, generation), needsFfmpeg = true) { progress, eta, line ->
+        ytDlp.execute(request, processId(job.id, generation)) { progress, eta, _ ->
             if (!isCurrent(job.id, generation)) return@execute
-            val converting = line.contains("ExtractAudio") || line.contains("[ffmpeg]")
             val fraction = (progress / 100f).coerceIn(0f, 1f)
             val now = System.currentTimeMillis()
             val last = lastProgressAt[job.id] ?: 0L
-            if (converting || now - last >= 400) {
+            if (now - last >= 400) {
                 lastProgressAt[job.id] = now
                 updateJobIfCurrent(job.id, generation) { current ->
                     if (current.state !in activeStates) {
                         current
                     } else {
                         current.copy(
-                            state = if (converting) DownloadState.CONVERTING
-                            else DownloadState.DOWNLOADING,
-                            progress = if (converting) maxOf(current.progress, fraction)
-                            else fraction,
+                            state = DownloadState.DOWNLOADING,
+                            progress = fraction,
                             etaSec = eta.takeIf { it > 0 },
                         )
                     }

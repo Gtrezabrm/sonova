@@ -12,13 +12,19 @@ android {
         applicationId = "app.unstream.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.0.23"
+        versionCode = 25
+        versionName = "1.0.24"
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Phones only: drop x86/x86_64 emulator runtimes from the
+            // universal APK so it stays small.
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug { isMinifyEnabled = false }
@@ -27,7 +33,10 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            // Pass -Px86 for an emulator debug build.
+            val abis = mutableListOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("x86")) abis += "x86_64"
+            include(*abis.toTypedArray())
             // Also emit one universal APK. It installs on every phone
             // (including 64-bit-only Android 15 devices that refuse the
             // 32-bit split), which removes the most common "App not
@@ -66,7 +75,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     implementation("net.jthink:jaudiotagger:2.2.5")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

@@ -1,5 +1,6 @@
 package app.unstream.android.ui
 
+import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.InteractionSource
@@ -29,6 +31,7 @@ import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -36,8 +39,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * System "Remove animations" (animator duration scale 0). Decorative and
+ * infinite motion is skipped; state changes stay visible without motion.
+ */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
 
 /**
  * Spring press feedback shared by cards, rows and buttons: the element
@@ -51,7 +73,8 @@ fun Modifier.pressScale(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = if (rememberReducedMotion()) snap()
+        else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "pressScale",
     )
     return graphicsLayer {
@@ -73,7 +96,8 @@ fun rememberPressShape(
     val isPressed by interaction.collectIsPressedAsState()
     val corner by animateDpAsState(
         targetValue = if (isPressed) pressed else rest,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = if (rememberReducedMotion()) snap()
+        else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "pressCorner",
     )
     return RoundedCornerShape(corner)
@@ -150,24 +174,9 @@ fun ExpressiveBackdrop(
     val tertiary = scheme.tertiary
     val dark = scheme.background.luminance() < 0.5f
     val base = if (dark) 0.09f else 0.055f
-    val transition = rememberInfiniteTransition(label = "backdrop")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(48000, easing = LinearEasing)),
-        label = "backdropSpin",
-    )
-    val spinReverse by transition.animateFloat(
-        initialValue = 360f, targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(64000, easing = LinearEasing)),
-        label = "backdropSpinReverse",
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.92f, targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            tween(7200, easing = FastOutSlowInEasing), RepeatMode.Reverse,
-        ),
-        label = "backdropBreathe",
-    )
+    // Static shapes: constant 60 fps background rotation redrew every
+    // screen nonstop and drained battery. Motion stays on press, tab
+    // transitions and loading indicators.
     val cookie = MaterialShapes.Cookie12Sided.toShape()
     val flower = MaterialShapes.Flower.toShape()
     val clover = MaterialShapes.Clover4Leaf.toShape()
@@ -175,9 +184,7 @@ fun ExpressiveBackdrop(
         Box(
             Modifier.align(Alignment.TopEnd).offset(x = 96.dp, y = (-56).dp).size(280.dp)
                 .graphicsLayer {
-                    rotationZ = spin
-                    scaleX = breathe
-                    scaleY = breathe
+                    rotationZ = 18f
                     alpha = base * intensity
                 }
                 .background(Brush.linearGradient(listOf(primary, tertiary)), cookie),
@@ -185,9 +192,7 @@ fun ExpressiveBackdrop(
         Box(
             Modifier.align(Alignment.BottomStart).offset(x = (-84).dp, y = 72.dp).size(260.dp)
                 .graphicsLayer {
-                    rotationZ = spinReverse
-                    scaleX = breathe
-                    scaleY = breathe
+                    rotationZ = -26f
                     alpha = base * 0.8f * intensity
                 }
                 .background(Brush.linearGradient(listOf(tertiary, secondary)), flower),
@@ -195,7 +200,7 @@ fun ExpressiveBackdrop(
         Box(
             Modifier.align(Alignment.CenterEnd).offset(x = 92.dp).size(160.dp)
                 .graphicsLayer {
-                    rotationZ = -spin
+                    rotationZ = 42f
                     alpha = base * 0.55f * intensity
                 }
                 .background(Brush.linearGradient(listOf(secondary, primary)), clover),
@@ -211,18 +216,12 @@ fun ExpressiveBackdrop(
 @Composable
 fun BoxScope.ScreenHeaderBloom(intensity: Float = 1f) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "headerBloom")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(56000, easing = LinearEasing)),
-        label = "bloomSpin",
-    )
     val burst = MaterialShapes.SoftBurst.toShape()
     val cookie = MaterialShapes.Cookie9Sided.toShape()
     Box(Modifier.matchParentSize().clipToBounds()) {
         Box(
             Modifier.align(Alignment.TopEnd).offset(x = 76.dp, y = (-70).dp).size(236.dp)
-                .graphicsLayer { rotationZ = spin; alpha = 0.085f * intensity }
+                .graphicsLayer { rotationZ = 14f; alpha = 0.085f * intensity }
                 .background(
                     Brush.linearGradient(listOf(scheme.primary, scheme.tertiary, scheme.secondary)),
                     burst,
@@ -230,7 +229,7 @@ fun BoxScope.ScreenHeaderBloom(intensity: Float = 1f) {
         )
         Box(
             Modifier.align(Alignment.BottomStart).offset(x = (-72).dp, y = 26.dp).size(150.dp)
-                .graphicsLayer { rotationZ = -spin; alpha = 0.05f * intensity }
+                .graphicsLayer { rotationZ = -22f; alpha = 0.05f * intensity }
                 .background(
                     Brush.linearGradient(listOf(scheme.tertiary, scheme.secondary)),
                     cookie,

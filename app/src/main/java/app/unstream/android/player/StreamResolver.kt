@@ -353,23 +353,10 @@ object StreamResolver {
                 logLive("source race found nothing, falling through")
             }
 
-            // yt-dlp meets the same YouTube bot wall as InnerTube
-            // on a walled exit, and each attempt costs tens of
-            // seconds. When the breaker is open and the input is
-            // not SoundCloud, skip straight to the labeled preview
-            // instead of burning a minute proving the wall again.
-            if (app.unstream.android.data.InnerTube.isBotWalled() &&
-                !input.contains("soundcloud.com")
-            ) {
-                logLive(
-                    "RESULT fail YouTube bot-walled and source race " +
-                        "found nothing totalMs=${System.currentTimeMillis() - resolveStart}",
-                )
-                throw IOException(
-                    "bot_check: YouTube is bot-walling this network " +
-                        "and no alternative source has this track",
-                )
-            }
+            // When YouTube is bot-walled, yt-dlp still gets a bounded
+            // chance: SoundCloud via yt-dlp first, then one YouTube
+            // client. Skipping yt-dlp entirely threw away tracks that
+            // play fine from SoundCloud on the same network.
 
             // yt-dlp path. Bounded wait with live updates; a labeled
             // preview beats infinite buffering when init is slow.
@@ -425,39 +412,12 @@ object StreamResolver {
                         "artists=${catalogArtists.joinToString(",")} input=$input",
                 )
                 logStep("yt-dlp version=${AppGraph.ytDlp.version() ?: "unknown"}")
-                // Search inputs resolve through scored matching first,
-                // so playback gets the official track, not a remix.
                 val searchQuery = if (input.startsWith("ytsearch")) {
                     input.substringAfter(':', "")
                 } else {
                     listOf(catalogArtists.joinToString(" "), catalogTitle ?: "")
                         .joinToString(" ").trim()
                 }
-                val effectiveInput = if (input.startsWith("ytsearch")) {
-                    val entries = AppGraph.ytDlp
-                        .searchEntriesBlocking("ytsearch8", searchQuery)
-                    logStep("ytsearch8 entries=${entries.size}")
-                    val pick = pickBestMatch(
-                        entries = entries,
-                        catalogTitle = catalogTitle ?: searchQuery,
-                        catalogArtists = catalogArtists,
-                        targetSec = catalogDurationSec,
-                        url = { it.url },
-                        title = { it.title },
-                        channel = { it.uploader ?: it.artist },
-                        durationSec = { it.durationSec },
-                        viewCount = { it.viewCount },
-                        log = { logStep("ytsearch $it") },
-                    )
-                    logStep("pick=${pick?.title ?: "none"} url=${pick?.url ?: "-"}")
-                    // No gated pick means no YouTube attempt: handing
-                    // yt-dlp the raw ytsearch input would take its
-                    // first result, wrong artist and all.
-                    pick?.url
-                } else {
-                    input
-                }
-
                 var lastError: String? = null
 
                 fun attempt(label: String, target: String, extra: List<Pair<String, String>>): String? {
@@ -533,57 +493,49 @@ object StreamResolver {
                     }
                 }
 
-                // Fastest first, measured in VM against a real
-                // track: android_vr 18s and no JS challenge,
-                // default plus solver 32 to 37s, tv bot-walled.
-                // On device over VPN all of these stretch, so the
-                // cheap client goes first.
-                val attempts = mutableListOf<Pair<String, List<Pair<String, String>>>>(
-                    "youtube-android-vr" to listOf(
-                        "--extractor-args" to "youtube:player_client=android_vr,web",
-                    ),
-                    "youtube-default" to emptyList(),
-                    "youtube-tv-web" to listOf(
-                        "--extractor-args" to "youtube:player_client=tv,web",
-                    ),
-                )
-                var resolved: String? = null
-                for ((label, extra) in attempts) {
-                    if (effectiveInput == null) {
-                        logStep("youtube skipped, no candidate passed the match gate")
-                        break
+                val botWalled = app.unstream.android.data.InnerTube.isBotWalled() &&
+                    !input.contains("soundcloud.com", ignoreCase = true)
+                var effectiveInput: String? = null
+                var inputComputed = false
+                fun computeEffectiveInput(): String? {
+                    if (inputComputed) return effectiveInput
+                    inputComputed = true
+                    // Search inputs resolve through scored matching first,
+                    // so playback gets the official track, not a remix.
+                    effectiveInput = if (input.startsWith("ytsearch")) {
+                        val entries = AppGraph.ytDlp
+                            .searchEntriesBlocking("ytsearch8", searchQuery)
+                        logStep("ytsearch8 entries=${entries.size}")
+                        val pick = pickBestMatch(
+                            entries = entries,
+                            catalogTitle = catalogTitle ?: searchQuery,
+                            catalogArtists = catalogArtists,
+                            targetSec = catalogDurationSec,
+                            url = { it.url },
+                            title = { it.title },
+                            channel = { it.uploader ?: it.artist },
+                            durationSec = { it.durationSec },
+                            viewCount = { it.viewCount },
+                            log = { logStep("ytsearch $it") },
+                        )
+                        logStep("pick=${pick?.title ?: "none"} url=${pick?.url ?: "-"}")
+                        // No gated pick means no YouTube attempt: handing
+                        // yt-dlp the raw ytsearch input would take its
+                        // first result, wrong artist and all.
+                        pick?.url
+                    } else {
+                        input
                     }
-                    resolved = attempt(label, effectiveInput, extra)
-                    // InterruptedException is never a final answer:
-                    // the process was destroyed or the loader thread
-                    // interrupted, not a real extraction failure.
-                    if (resolved == null &&
-                        lastError?.contains("Interrupted", ignoreCase = true) == true
-                    ) {
-                        logStep("$label: interrupted, retrying once with full bound")
-                        Thread.sleep(500)
-                        resolved = attempt("$label-retry", effectiveInput, extra)
-                    }
-                    if (resolved != null) break
-                    // The bundled extractor ages fast. One self update
-                    // per process, then retry, beats failing every track
-                    // until the user finds the Settings button.
-                    if (!warm && label == "youtube-default" && !updateAttempted &&
-                        lastError?.contains("Interrupted", ignoreCase = true) != true) {
-                        updateAttempted = true
-                        logStep("updating yt-dlp once, bundled version may be stale")
-                        runCatching { AppGraph.ytDlp.updateBlocking() }
-                            .onSuccess { logStep("yt-dlp updated: $it") }
-                            .onFailure { logStep("yt-dlp update failed: ${cleanYtError(it.message)}") }
-                        resolved = attempt("youtube-after-update", effectiveInput, emptyList())
-                        if (resolved != null) break
-                    }
+                    return effectiveInput
                 }
 
-                // SoundCloud fallback: a different catalog beats silence.
-                if (resolved == null && query.isNotBlank() &&
-                    effectiveInput?.contains("soundcloud.com") != true
-                ) {
+                var resolved: String? = null
+                var soundCloudTried = false
+                fun trySoundCloudFallback() {
+                    if (soundCloudTried || query.isBlank() ||
+                        input.contains("soundcloud.com", ignoreCase = true)
+                    ) return
+                    soundCloudTried = true
                     val entries = AppGraph.ytDlp
                         .searchEntriesBlocking("scsearch5", query)
                     logStep("scsearch5 entries=${entries.size}")
@@ -605,9 +557,82 @@ object StreamResolver {
                     }
                 }
 
-                if (resolved != null) {
+                // A walled YouTube exit should not cost three slow
+                // YouTube client attempts before trying SoundCloud; the
+                // native http race already had its shot.
+                if (botWalled) {
+                    logStep("youtube bot-walled, trying SoundCloud via yt-dlp")
+                    trySoundCloudFallback()
+                }
+
+                if (resolved == null) {
+                    val target = computeEffectiveInput()
+                    // Fastest first, measured in VM against a real
+                    // track: android_vr 18s and no JS challenge,
+                    // default plus solver 32 to 37s, tv bot-walled.
+                    // On device over VPN all of these stretch, so the
+                    // cheap client goes first. On a bot-walled exit only
+                    // one client runs before failing honestly.
+                    val attempts = if (botWalled) {
+                        listOf(
+                            "youtube-android-vr" to listOf(
+                                "--extractor-args" to "youtube:player_client=android_vr,web",
+                            ),
+                        )
+                    } else {
+                        listOf(
+                            "youtube-android-vr" to listOf(
+                                "--extractor-args" to "youtube:player_client=android_vr,web",
+                            ),
+                            "youtube-default" to emptyList(),
+                            "youtube-tv-web" to listOf(
+                                "--extractor-args" to "youtube:player_client=tv,web",
+                            ),
+                        )
+                    }
+                    for ((label, extra) in attempts) {
+                        if (target == null) {
+                            logStep("youtube skipped, no candidate passed the match gate")
+                            break
+                        }
+                        resolved = attempt(label, target, extra)
+                        // InterruptedException is never a final answer:
+                        // the process was destroyed or the loader thread
+                        // interrupted, not a real extraction failure.
+                        if (resolved == null &&
+                            lastError?.contains("Interrupted", ignoreCase = true) == true
+                        ) {
+                            logStep("$label: interrupted, retrying once with full bound")
+                            Thread.sleep(500)
+                            resolved = attempt("$label-retry", target, extra)
+                        }
+                        if (resolved != null) break
+                        // The bundled extractor ages fast. One self update
+                        // per process, then retry, beats failing every track
+                        // until the user finds the Settings button.
+                        if (!warm && label == "youtube-default" && !updateAttempted &&
+                            lastError?.contains("Interrupted", ignoreCase = true) != true
+                        ) {
+                            updateAttempted = true
+                            logStep("updating yt-dlp once, bundled version may be stale")
+                            runCatching { AppGraph.ytDlp.updateBlocking() }
+                                .onSuccess { logStep("yt-dlp updated: $it") }
+                                .onFailure { logStep("yt-dlp update failed: ${cleanYtError(it.message)}") }
+                            resolved = attempt("youtube-after-update", target, emptyList())
+                            if (resolved != null) break
+                        }
+                    }
+
+                    // SoundCloud fallback: a different catalog beats silence.
+                    if (resolved == null && !botWalled) {
+                        trySoundCloudFallback()
+                    }
+                }
+
+                val finalUrl = resolved
+                if (finalUrl != null) {
                     synchronized(cache) {
-                        cache[trackId] = Entry(input, resolved, expiryFor(resolved))
+                        cache[trackId] = Entry(input, finalUrl, expiryFor(finalUrl))
                         while (cache.size > MAX_CACHE_ENTRIES) {
                             cache.remove(cache.keys.first())
                         }
@@ -615,7 +640,7 @@ object StreamResolver {
                     progress.value = ""
                     logStep("RESULT ok totalMs=${System.currentTimeMillis() - startedAt}")
                     PlayLog.record(appContext, steps.toString().trim())
-                    return resolved
+                    return finalUrl
                 }
 
                 // No preview fallback: handing the player a 30 second

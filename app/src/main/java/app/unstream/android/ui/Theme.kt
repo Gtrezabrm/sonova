@@ -277,6 +277,7 @@ fun UnstreamTheme(mode: ThemeMode, palette: ThemePalette, content: @Composable (
         if (dark) darkScheme(seeds) else lightScheme(seeds)
     }
     val typography = remember { appTypography() }
+    val reducedMotion = rememberReducedMotion()
     // System bar icons follow the resolved theme, not the system theme,
     // so a forced light or dark choice stays readable.
     val view = LocalView.current
@@ -291,7 +292,8 @@ fun UnstreamTheme(mode: ThemeMode, palette: ThemePalette, content: @Composable (
     }
     MaterialExpressiveTheme(
         colorScheme = scheme,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = if (reducedMotion) MotionScheme.standard()
+        else MotionScheme.expressive(),
         shapes = appShapes,
         typography = typography,
         content = content,
