@@ -1,6 +1,6 @@
 # Sonova
 
-<p align="center"><img src="assets/sonova-logo.png" alt="Sonova logo" width="170"></p>
+<p align="center"><img src="assets/sonova-logo.png" alt="Sonova logo" width="190"></p>
 
 <p align="center"><strong>Search · Download · Listen · Identify · Radio</strong></p>
 
@@ -14,10 +14,10 @@
 Sonova is a free, no-account Android music app: search every major catalog at once
 (or paste a link), stream instantly, download **tagged audio files with cover art and
 lyrics**, identify songs playing around you, and spin up Spotify-style radio
-stations — all in English and Persian (full RTL).
+stations, all in English and Persian (full RTL).
 
 > Sonova is based on [Unstream](https://github.com/amiralibg/unstream) by Amirali
-> Beigi — an unofficial Android build. All credit for the original idea and the
+> Beigi, an unofficial Android build. All credit for the original idea and the
 > desktop app goes to him. This repository is a separate Kotlin codebase written
 > for Android, not a fork of the desktop code, and it is not affiliated with the
 > original project.
@@ -46,7 +46,7 @@ stations — all in English and Persian (full RTL).
 ### Search and links
 - One search across **Deezer, Apple Music, SoundCloud, Spotify and YouTube**, with
   All / Songs / Artists / Albums / Playlists categories. Each service answers on
-  its own — results appear as soon as the first replies, and one failing service
+  its own, results appear as soon as the first replies, and one failing service
   never hides the others.
 - Artist search ranks the real artist first (followers, catalog presence, verified
   signals, cross-provider agreement), so empty same-name accounts sink.
@@ -71,7 +71,8 @@ stations — all in English and Persian (full RTL).
   Cover art and lyrics are written into the tags; files land in
   `Music/Unstream` via MediaStore so every player finds them.
 - Matching prefers the official upload over remixes, live versions and covers.
-  Several engines race (native sources, InnerTube, yt-dlp) with a strict match
+  Several sources race (JioSaavn, SoundCloud, InnerTube, plus Piped, Invidious
+  and Audius staggered in, with yt-dlp as fallback) with a strict match
   gate, so a fast wrong remix can't win.
 - Batch downloads with pause, resume, cancel and retry; progress/ETA from real
   bytes; at most two at a time so the downloader doesn't get rate-limited.
@@ -86,9 +87,9 @@ stations — all in English and Persian (full RTL).
 ### Identify music
 - Shazam-style recognition: hold the phone near the music, Sonova records a short
   clip, builds the **DejaVu audio signature on device** and uploads only that
-  signature — **never the audio**.
+  signature, **never the audio**.
 - Recognitions are kept in a local history and open straight in the player.
-  (Clean-room Kotlin port; the module is GPL-3.0 — see [Licenses](#licenses).)
+  (Clean-room Kotlin port; the module is GPL-3.0, see [Licenses](#licenses).)
 
 ### Radio
 - **Stations:** start a Spotify-style station from any song, artist or genre seed
@@ -106,7 +107,7 @@ stations — all in English and Persian (full RTL).
 - Downloads: yt-dlp version and one-tap update if downloads start failing.
 - About: version, share the app, open-source licenses.
 - Diagnostics: connection test, copyable play/search reports, clear crash log.
-- Quick-jump chips at the top of Settings, and **launcher shortcuts** —
+- Quick-jump chips at the top of Settings, and **launcher shortcuts** , 
   long-press the app icon to jump into Identify, Radio or Search.
 
 ### Built for low-end phones
@@ -115,16 +116,17 @@ stations — all in English and Persian (full RTL).
 
 ## Download
 
-Latest release (v1.0.25) — robust YouTube/SoundCloud playback fallback (tokenless
-visionOS clients, HLS streaming, yt-dlp's current client ladder), faster source
-fallback and quieter logs:
+Latest release (v1.0.27): playback fix. The source race (JioSaavn, SoundCloud,
+InnerTube, with Piped, Invidious and Audius staggered in, yt-dlp as fallback)
+no longer dies when the player cancels a previous load, and full-stream
+sources get their full time to answer on slow networks.
 
-- **Universal** (works on every phone): [sonova-v1.0.25-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-universal.apk)
-- **arm64** (smaller, most phones): [sonova-v1.0.25-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-arm64.apk)
-- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.25-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.25/sonova-v1.0.25-armeabi-v7a.apk)
+- **arm64** (most phones): [sonova-v1.0.27-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.27/sonova-v1.0.27-arm64.apk)
 
-> Upgrading from v1.0.21 or older? The old signing key was lost, so uninstall the
-> old copy once before installing. Upgrades from v1.0.22, v1.0.23 or v1.0.24 install normally.
+> Upgrading from v1.0.22 to v1.0.25? Those builds were signed with a different
+> key, so uninstall the old copy once before installing v1.0.27. Your downloaded
+> music in `Music/Unstream` stays on the phone. Upgrading from v1.0.21 or
+> v1.0.26 installs normally.
 
 [All versions are on the Releases page](https://github.com/sudoRmMyLife/sonova/releases).
 This app is not on Google Play. To install, download the APK and allow your
@@ -135,7 +137,7 @@ browser/file manager to install apps when Android asks.
 | Permission | Used for |
 |---|---|
 | Internet | Catalog search, streaming, downloads, radio, recognition lookup |
-| Microphone (`RECORD_AUDIO`) | Music identification only, requested at first use. Audio never leaves the phone — only the computed signature is uploaded |
+| Microphone (`RECORD_AUDIO`) | Music identification only, requested at first use. Audio never leaves the phone, only the computed signature is uploaded |
 | Notifications | Download/playback progress |
 | Media/audio access | Finding songs already on your device for the Library |
 | Storage (Android < 10 only) | Saving downloads to `Music/Unstream` |
@@ -145,18 +147,18 @@ app's private storage and can be wiped from Settings → Storage & data.
 
 ## Troubleshooting
 
-- **Downloads suddenly fail** — YouTube changes often break the extractor.
+- **Downloads suddenly fail**, YouTube changes often break the extractor.
   Settings → Downloads → **Update yt-dlp**, then retry.
-- **A track plays only a 30-second preview** — every full-stream source was
+- **A track plays only a 30-second preview**, every full-stream source was
   blocked on this network (often a YouTube bot-wall on the exit IP). Wait a
-  while, switch networks/VPN, or download instead — the app keeps trying
+  while, switch networks/VPN, or download instead, the app keeps trying
   alternative sources automatically.
-- **Nothing plays offline** — that's Offline mode in Settings → Playback.
+- **Nothing plays offline**, that's Offline mode in Settings → Playback.
   Turn it off to stream again.
 
 ## Build
 
-Requires **JDK 17+** and the **Android SDK** (platform 35, build-tools 35):
+Requires **JDK 17+**, **Gradle 9.9.4** (via the wrapper) and the **Android SDK** (platform 37, build-tools 37):
 
 ```bash
 sh scripts/fetch-assets.sh          # fonts + yt-dlp + Gradle wrapper (SHA-256 verified)
@@ -166,8 +168,8 @@ sh scripts/fetch-assets.sh          # fonts + yt-dlp + Gradle wrapper (SHA-256 v
 ```
 
 The font files, the yt-dlp zipapp and the Gradle wrapper jar are binary, so
-they are fetched once instead of stored in git — every download is verified
-against a pinned SHA-256 checksum. If you already have Gradle 8.14 installed,
+they are fetched once instead of stored in git, every download is verified
+against a pinned SHA-256 checksum. If you already have Gradle 9.9.4 installed,
 `gradle wrapper` also restores the wrapper jar.
 
 Pushes and pull requests run the same tests and debug build in GitHub Actions
@@ -205,10 +207,10 @@ preserved in [LICENSE](LICENSE) alongside the copyright for this Android port.
 
 The music recognition module is a clean-room Kotlin port of GPL-3.0 open-source
 implementations (Metrolist, Flow, Echo Music and SongRec) and is distributed
-under GPL-3.0 — full text in [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt).
+under GPL-3.0, full text in [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt).
 Licenses for every bundled third-party component are listed in [NOTICE](NOTICE)
 and inside the app (Settings → Open source licenses).
 
 ---
 
-<p align="center">Sonova — search, download, listen. Made with open source, for music lovers.</p>
+<p align="center">Sonova, search, download, listen. Made with open source, for music lovers.</p>
