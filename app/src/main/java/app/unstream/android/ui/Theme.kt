@@ -1,31 +1,32 @@
 package app.unstream.android.ui
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import app.unstream.android.R
 import app.unstream.android.core.ThemeMode
 import app.unstream.android.core.ThemePalette
-import androidx.compose.ui.graphics.lerp
-
 
 // Premium palettes. Midnight Gold is the house theme: deep charcoal,
 // champagne gold, ivory text, a whisper of purple in tertiary. Every
@@ -55,6 +56,8 @@ private fun darkScheme(s: Seeds): ColorScheme = darkColorScheme(
     onSurface = s.onSurface,
     surfaceVariant = lerp(s.surface, s.onSurface, 0.10f),
     onSurfaceVariant = lerp(s.onSurface, s.background, 0.28f),
+    surfaceDim = lerp(s.background, Color.Black, 0.18f),
+    surfaceBright = lerp(s.surface, s.onSurface, 0.12f),
     surfaceContainerLowest = lerp(s.background, Color.Black, 0.35f),
     surfaceContainerLow = lerp(s.surface, s.background, 0.35f),
     surfaceContainer = s.surface,
@@ -70,6 +73,18 @@ private fun darkScheme(s: Seeds): ColorScheme = darkColorScheme(
     inverseOnSurface = s.surface,
     inversePrimary = lerp(s.primary, Color.Black, 0.35f),
     scrim = Color.Black,
+    primaryFixed = lerp(s.primary, Color.White, 0.35f),
+    primaryFixedDim = s.primary,
+    onPrimaryFixed = lerp(s.background, Color.Black, 0.40f),
+    onPrimaryFixedVariant = lerp(s.background, Color.Black, 0.20f),
+    secondaryFixed = lerp(s.secondary, Color.White, 0.30f),
+    secondaryFixedDim = s.secondary,
+    onSecondaryFixed = lerp(s.background, Color.Black, 0.40f),
+    onSecondaryFixedVariant = lerp(s.background, Color.Black, 0.20f),
+    tertiaryFixed = lerp(s.tertiary, Color.White, 0.30f),
+    tertiaryFixedDim = s.tertiary,
+    onTertiaryFixed = lerp(s.background, Color.Black, 0.40f),
+    onTertiaryFixedVariant = lerp(s.background, Color.Black, 0.20f),
 )
 
 private fun lightScheme(s: Seeds): ColorScheme = lightColorScheme(
@@ -91,6 +106,8 @@ private fun lightScheme(s: Seeds): ColorScheme = lightColorScheme(
     onSurface = s.onSurface,
     surfaceVariant = lerp(s.surface, s.onSurface, 0.06f),
     onSurfaceVariant = lerp(s.onSurface, s.background, 0.30f),
+    surfaceDim = lerp(s.background, s.onSurface, 0.08f),
+    surfaceBright = Color.White,
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = lerp(s.surface, s.background, 0.45f),
     surfaceContainer = s.surface,
@@ -106,6 +123,18 @@ private fun lightScheme(s: Seeds): ColorScheme = lightColorScheme(
     inverseOnSurface = s.background,
     inversePrimary = lerp(s.primary, Color.White, 0.35f),
     scrim = lerp(s.onSurface, Color.White, 0.35f),
+    primaryFixed = lerp(s.primary, Color.White, 0.60f),
+    primaryFixedDim = lerp(s.primary, Color.White, 0.35f),
+    onPrimaryFixed = lerp(s.primary, Color.Black, 0.65f),
+    onPrimaryFixedVariant = lerp(s.primary, Color.Black, 0.45f),
+    secondaryFixed = lerp(s.secondary, Color.White, 0.60f),
+    secondaryFixedDim = lerp(s.secondary, Color.White, 0.35f),
+    onSecondaryFixed = lerp(s.secondary, Color.Black, 0.65f),
+    onSecondaryFixedVariant = lerp(s.secondary, Color.Black, 0.45f),
+    tertiaryFixed = lerp(s.tertiary, Color.White, 0.60f),
+    tertiaryFixedDim = lerp(s.tertiary, Color.White, 0.35f),
+    onTertiaryFixed = lerp(s.tertiary, Color.Black, 0.65f),
+    onTertiaryFixedVariant = lerp(s.tertiary, Color.Black, 0.45f),
 )
 
 private fun paletteSeeds(palette: ThemePalette, dark: Boolean): Seeds = when (palette) {
@@ -184,12 +213,17 @@ private fun appTypography(): Typography {
         fontFamily = f, fontWeight = weight, fontSize = size.sp,
         lineHeight = line.sp, letterSpacing = 0.sp,
     )
+    fun emphasized(size: Int, weight: FontWeight, line: Int) = TextStyle(
+        fontFamily = f, fontWeight = weight, fontSize = size.sp,
+        lineHeight = line.sp, letterSpacing = 0.sp,
+    )
     return Typography(
-        displayLarge = style(40, FontWeight.ExtraBold, 50),
-        displayMedium = style(36, FontWeight.ExtraBold, 45),
-        headlineLarge = style(30, FontWeight.ExtraBold, 39),
-        headlineMedium = style(24, FontWeight.Bold, 33),
-        headlineSmall = style(20, FontWeight.Bold, 28),
+        displayLarge = style(42, FontWeight.ExtraBold, 52),
+        displayMedium = style(38, FontWeight.ExtraBold, 47),
+        displaySmall = style(34, FontWeight.ExtraBold, 43),
+        headlineLarge = style(31, FontWeight.ExtraBold, 40),
+        headlineMedium = style(25, FontWeight.Bold, 34),
+        headlineSmall = style(21, FontWeight.Bold, 29),
         titleLarge = style(19, FontWeight.Bold, 27),
         titleMedium = style(16, FontWeight.SemiBold, 24),
         titleSmall = style(15, FontWeight.SemiBold, 22),
@@ -199,17 +233,37 @@ private fun appTypography(): Typography {
         labelLarge = style(14, FontWeight.SemiBold, 20),
         labelMedium = style(12, FontWeight.SemiBold, 17),
         labelSmall = style(12, FontWeight.SemiBold, 16),
+        // Expressive emphasized styles: same metrics, heavier voice, so
+        // layouts never shift when a screen opts into them.
+        displayLargeEmphasized = emphasized(42, FontWeight.ExtraBold, 52),
+        displayMediumEmphasized = emphasized(38, FontWeight.ExtraBold, 47),
+        displaySmallEmphasized = emphasized(34, FontWeight.ExtraBold, 43),
+        headlineLargeEmphasized = emphasized(31, FontWeight.ExtraBold, 40),
+        headlineMediumEmphasized = emphasized(25, FontWeight.ExtraBold, 34),
+        headlineSmallEmphasized = emphasized(21, FontWeight.ExtraBold, 29),
+        titleLargeEmphasized = emphasized(19, FontWeight.ExtraBold, 27),
+        titleMediumEmphasized = emphasized(16, FontWeight.Bold, 24),
+        titleSmallEmphasized = emphasized(15, FontWeight.Bold, 22),
+        bodyLargeEmphasized = emphasized(16, FontWeight.Medium, 26),
+        bodyMediumEmphasized = emphasized(14, FontWeight.Medium, 22),
+        bodySmallEmphasized = emphasized(13, FontWeight.Medium, 19),
+        labelLargeEmphasized = emphasized(14, FontWeight.Bold, 20),
+        labelMediumEmphasized = emphasized(12, FontWeight.Bold, 17),
+        labelSmallEmphasized = emphasized(12, FontWeight.Bold, 16),
     )
 }
 
+// Material 3 Expressive shape scale, soft enough for large cards and
+// compact enough for chips and buttons.
 private val appShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UnstreamTheme(mode: ThemeMode, palette: ThemePalette, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
@@ -235,5 +289,11 @@ fun UnstreamTheme(mode: ThemeMode, palette: ThemePalette, content: @Composable (
             }
         }
     }
-    MaterialTheme(colorScheme = scheme, typography = typography, shapes = appShapes, content = content)
+    MaterialExpressiveTheme(
+        colorScheme = scheme,
+        motionScheme = MotionScheme.expressive(),
+        shapes = appShapes,
+        typography = typography,
+        content = content,
+    )
 }

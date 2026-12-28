@@ -1,13 +1,24 @@
 package app.unstream.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,8 +71,9 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -69,6 +82,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -82,9 +96,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -179,25 +198,25 @@ private fun MiniPlayerContent(
             .clickable(onClick = onOpen),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 10.dp,
+        shadowElevation = 6.dp,
         border = androidx.compose.foundation.BorderStroke(
             1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         ),
     ) {
         Column {
             Row(
-                Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                Modifier.padding(start = 6.dp, end = 5.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Artwork(track.artworkUrl, 48.dp, corner = 13.dp)
+                    Artwork(track.artworkUrl, 44.dp, corner = 12.dp)
                     if (state.isBuffering) {
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(13.dp))
+                            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            WavyCircularProgress(size = 24.dp)
                         }
                     }
                 }
@@ -205,7 +224,7 @@ private fun MiniPlayerContent(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            displayTitle, style = MaterialTheme.typography.titleSmall,
+                            displayTitle, style = MaterialTheme.typography.titleSmallEmphasized,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -228,16 +247,16 @@ private fun MiniPlayerContent(
                         if (androidx.compose.ui.platform.LocalConfiguration.current
                                 .screenWidthDp >= 390
                         ) {
-                            PlayerIconButton(Icons.Filled.SkipPrevious, s.previous, size = 44) {
+                            PlayerIconButton(Icons.Filled.SkipPrevious, s.previous, size = 38) {
                                 onPrevious()
                             }
                         }
                         PlayerIconButton(
                             if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             if (state.isPlaying) s.pause else s.play,
-                            filled = true, size = 46,
+                            filled = true, size = 40,
                         ) { onToggle() }
-                        PlayerIconButton(Icons.Filled.SkipNext, s.next, size = 44) { onNext() }
+                        PlayerIconButton(Icons.Filled.SkipNext, s.next, size = 38) { onNext() }
                     }
                 }
             }
@@ -245,12 +264,11 @@ private fun MiniPlayerContent(
                 if (isRadio) {
                     RadioLiveStrip()
                 } else {
-                    LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round,
+                    WavyLinearProgress(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }
             }
@@ -323,6 +341,7 @@ private fun PlayerScreenContent(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().background(headerBrush())) {
+    PlayerBackdrop(Modifier.fillMaxSize())
     val paneHeight = (maxHeight * 0.40f).coerceIn(200.dp, 380.dp)
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -335,7 +354,7 @@ private fun PlayerScreenContent(
                 PlayerIconButton(Icons.Filled.KeyboardArrowDown, s.close, size = 46) { onClose() }
             }
             Text(
-                s.nowPlaying, style = MaterialTheme.typography.labelLarge,
+                s.nowPlaying, style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -371,12 +390,38 @@ private fun PlayerScreenContent(
                 targetValue = if (state.isPlaying) 1f else 0.93f,
                 animationSpec = tween(320), label = "artworkScale",
             )
+            val glowTransition = rememberInfiniteTransition(label = "artGlow")
+            val glowPulse by glowTransition.animateFloat(
+                initialValue = 0.9f, targetValue = 1.12f,
+                animationSpec = infiniteRepeatable(
+                    tween(4200, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse,
+                ),
+                label = "artGlowPulse",
+            )
             Box(
                 Modifier.height(paneHeight).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
+                Box(
+                    Modifier.size(paneHeight * 0.88f)
+                        .graphicsLayer {
+                            scaleX = glowPulse
+                            scaleY = glowPulse
+                            alpha = if (state.isPlaying) 0.36f else 0.2f
+                        }
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                            CircleShape,
+                        ),
+                )
                 Surface(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = RoundedCornerShape(36.dp),
                     shadowElevation = 18.dp,
                     modifier = Modifier.height(paneHeight).aspectRatio(1f).scale(scale)
                         .pointerInput(Unit) {
@@ -406,16 +451,16 @@ private fun PlayerScreenContent(
                         },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Artwork(track.artworkUrl, paneHeight, corner = 32.dp, modifier = Modifier.fillMaxSize())
+                        Artwork(track.artworkUrl, paneHeight, corner = 36.dp, modifier = Modifier.fillMaxSize())
                         if (state.isBuffering) {
                             Box(
-                                Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp))
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)),
+                                Modifier.fillMaxSize().clip(RoundedCornerShape(36.dp))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(Modifier.size(34.dp), strokeWidth = 3.dp)
-                                    Spacer(Modifier.height(10.dp))
+                                    WavyCircularProgress(size = 44.dp)
+                                    Spacer(Modifier.height(12.dp))
                                     val resolveProgress by StreamResolver.progress
                                         .collectAsStateWithLifecycle()
                                     Text(
@@ -461,7 +506,7 @@ private fun PlayerScreenContent(
                 liveTitle != null -> liveTitle
                 else -> track.title
             },
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(5.dp))
@@ -574,7 +619,7 @@ private fun PlayerScreenContent(
                         modifier = Modifier.weight(1f),
                     )
                     if (state.isBuffering) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        WavyCircularProgress(size = 20.dp)
                     } else {
                         PlayingBars()
                     }
@@ -601,7 +646,7 @@ private fun PlayerScreenContent(
             Text(s.ms(position), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
             if (state.isBuffering) {
-                CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
+                WavyCircularProgress(size = 18.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     s.buffering, style = MaterialTheme.typography.labelMedium,
@@ -810,6 +855,7 @@ private fun PlayerScreenContent(
 private fun trimSpeed(speed: Float): String =
     if (speed == speed.toInt().toFloat()) speed.toInt().toString() else speed.toString()
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerIconButton(
     icon: ImageVector,
@@ -821,59 +867,155 @@ private fun PlayerIconButton(
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    // Expressive press: the circle squeezes into a soft squircle and dips.
+    val shape = rememberPressShape(
+        interaction,
+        rest = (size * 0.5f).dp,
+        pressed = (size * 0.34f).dp,
+    )
+    val fill = when {
+        filled -> Brush.linearGradient(
+            listOf(scheme.primary, lerp(scheme.primary, scheme.secondary, 0.6f)),
+        )
+        active -> Brush.linearGradient(
+            listOf(scheme.primaryContainer, scheme.primaryContainer),
+        )
+        else -> Brush.linearGradient(
+            listOf(scheme.surfaceContainerHigh, scheme.surfaceContainerHigh),
+        )
+    }
     Box(
-        Modifier.size(size.dp).clip(CircleShape)
-            .background(
+        Modifier.size(size.dp)
+            .pressScale(interaction, if (filled) 0.93f else 0.9f)
+            .shadow(if (filled && enabled) 8.dp else 0.dp, shape, clip = false)
+            .clip(shape)
+            .background(fill)
+            .border(
+                1.dp,
                 when {
-                    filled -> MaterialTheme.colorScheme.primary
-                    active -> MaterialTheme.colorScheme.primaryContainer
-                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    filled -> Color.White.copy(alpha = 0.22f)
+                    active -> scheme.primary.copy(alpha = 0.4f)
+                    else -> scheme.outlineVariant.copy(alpha = 0.45f)
                 },
+                shape,
             )
             .semantics {
                 role = Role.Button
                 selected = active
             }
-            .clickable(enabled = enabled) {
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+            ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon, contentDescription = description,
-            modifier = Modifier.size((size * 0.46f).dp),
-            tint = when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                filled -> MaterialTheme.colorScheme.onPrimary
-                active -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (
+                    fadeIn(tween(160)) +
+                        scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.55f)
+                    ) togetherWith (
+                    fadeOut(tween(90)) +
+                        scaleOut(tween(140), targetScale = 0.55f)
+                    )
             },
-        )
+            label = "playerButtonIcon",
+        ) { currentIcon ->
+            Icon(
+                currentIcon, contentDescription = description,
+                modifier = Modifier.size((size * 0.46f).dp),
+                tint = when {
+                    !enabled -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    filled -> scheme.onPrimary
+                    active -> scheme.primary
+                    else -> scheme.onSurface
+                },
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerTool(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     Column(
-        Modifier.widthIn(min = 52.dp, max = 76.dp).heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(16.dp))
+        Modifier.widthIn(min = 54.dp, max = 104.dp).heightIn(min = 48.dp)
+            .pressScale(interaction, 0.92f)
+            .clip(RoundedCornerShape(22.dp))
             .semantics { role = Role.Button; selected = active }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 7.dp),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            icon, contentDescription = label, modifier = Modifier.size(23.dp),
-            tint = if (active) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box(
+            Modifier.width(46.dp).height(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (active) scheme.primaryContainer else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, contentDescription = label, modifier = Modifier.size(21.dp),
+                tint = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (active) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (active) scheme.primary else scheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Slow drifting MaterialShapes glow behind the full player. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerBackdrop(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < 0.5f
+    val base = if (dark) 0.12f else 0.06f
+    val transition = rememberInfiniteTransition(label = "playerBackdrop")
+    val spin by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(52000, easing = LinearEasing)),
+        label = "playerSpin",
+    )
+    val spinBack by transition.animateFloat(
+        initialValue = 360f, targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(68000, easing = LinearEasing)),
+        label = "playerSpinBack",
+    )
+    val burst = MaterialShapes.SoftBurst.toShape()
+    val flower = MaterialShapes.Flower.toShape()
+    Box(modifier.clipToBounds()) {
+        Box(
+            Modifier.align(Alignment.TopStart).offset(x = (-110).dp, y = 40.dp).size(300.dp)
+                .graphicsLayer { rotationZ = spin; alpha = base }
+                .background(
+                    Brush.linearGradient(listOf(scheme.tertiary, scheme.primary)),
+                    burst,
+                ),
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd).offset(x = 110.dp, y = (-60).dp).size(320.dp)
+                .graphicsLayer { rotationZ = spinBack; alpha = base * 0.85f }
+                .background(
+                    Brush.linearGradient(listOf(scheme.primary, scheme.secondary)),
+                    flower,
+                ),
         )
     }
 }
@@ -952,17 +1094,22 @@ private fun QueueSheet(state: PlayerState, controller: PlayerController, onDismi
                     enableDismissFromStartToEnd = index != state.index,
                     enableDismissFromEndToStart = index != state.index,
                     backgroundContent = {
-                        Box(
-                            Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
-                                .background(MaterialTheme.colorScheme.errorContainer)
-                                .padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = s.removeFromQueue,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                            )
+                        // Only paint the destructive backdrop while actually swiping;
+                        // otherwise it bleeds through the translucent track row.
+                        if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                            Box(
+                                Modifier.fillMaxSize().padding(vertical = 2.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = s.removeFromQueue,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
                         }
                     },
                 ) {
@@ -1060,7 +1207,7 @@ private fun LyricsPane(
             else -> when (state) {
             is LyricsUiState.Idle, is LyricsUiState.Loading -> Box(
                 Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            ) { WavyCircularProgress(size = 42.dp) }
 
             is LyricsUiState.Absent -> EmptyState(
                 Icons.Filled.Subtitles,
@@ -1111,7 +1258,7 @@ private fun LyricsPane(
                         itemsIndexed(synced, key = { index, line -> "$index-${line.timeMs}" }) { index, line ->
                             Text(
                                 line.text.ifBlank { "♪" },
-                                style = if (index == activeIndex) MaterialTheme.typography.titleLarge
+                                style = if (index == activeIndex) MaterialTheme.typography.titleLargeEmphasized
                                 else MaterialTheme.typography.titleMedium,
                                 fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Normal,
                                 color = if (index == activeIndex) MaterialTheme.colorScheme.primary

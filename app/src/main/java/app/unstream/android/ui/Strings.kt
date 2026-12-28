@@ -397,6 +397,19 @@ class Strings(val fa: Boolean, private val values: Array<String>) {
     val paletteRoseQuartz: String get() = values[383]
     val paletteEmerald: String get() = values[384]
     val paletteLightIvory: String get() = values[385]
+    val playbackErrorPreview: String get() = values[386]
+    val downloadErrorPreview: String get() = values[387]
+    val explorePlaylists: String get() = values[388]
+    val exploreSubtitle: String get() = values[389]
+    val spotifyOfficial: String get() = values[390]
+    val spotifyCharts: String get() = values[391]
+    val deezerTop: String get() = values[392]
+    val exploreLoading: String get() = values[393]
+    val exploreLoadFailed: String get() = values[394]
+    val sourceDidNotAnswer: String get() = values[395]
+    val showAllSources: String get() = values[396]
+    val sourceDidNotAnswerHint: String get() = values[397]
+    val yourPlaylists: String get() = values[398]
 }
 
 val LocalStrings = compositionLocalOf { faStrings }
@@ -466,6 +479,7 @@ fun Strings.playbackErrorMessage(raw: String?): String {
         "bot_check", "cookies" -> playbackErrorBotCheck
         "network", "tls" -> playbackErrorNetwork
         "not_found" -> playbackErrorNotFound
+        "preview_only" -> playbackErrorPreview
         else -> playbackErrorOther
     }
     // Specific reason after the separator, so a failure is never a
@@ -485,9 +499,17 @@ fun Strings.downloadErrorMessage(raw: String?): String {
         "cookies" -> downloadErrorCookies
         "storage" -> downloadErrorStorage
         "interrupted" -> downloadErrorInterrupted
+        "preview_only" -> downloadErrorPreview
         else -> downloadErrorOther
     }
 }
+
+/**
+ * Error kind for the row itself, shown when the friendly preview message
+ * needs to be paired with the short reason after the separator.
+ */
+fun Strings.playbackErrorMessageDetail(raw: String?): String =
+    raw.orEmpty().substringAfter('|', "").trim().take(140)
 
 fun Strings.qualityHint(quality: Quality): String = when (quality) {
     Quality.K128 -> qualityHint128
@@ -703,7 +725,7 @@ val faStrings = Strings(true, arrayOf(
     "ببر پایین",
     "دانلود پلی‌لیست",
     "حذف بشه؟ آهنگ‌هاش توی کتابخانه می‌مونن.",
-    "دانلود فعالی نیست",
+    "هنوز دانلودی نداری",
     "هرچی دانلود کنی اینجا می‌بینیش، با وضعیت و پیشرفتش.",
     "پاک کردن تموم‌شده‌ها",
     "در حال انجام",
@@ -794,7 +816,7 @@ val faStrings = Strings(true, arrayOf(
     "ده ثانیه جلو",
     "لغو جستجو",
     "همه",
-    "بعضی سرویس‌ها جواب ندادن، اینا نتیجه‌های بقیه‌ست:",
+    "بعضی سرویس‌ها جواب ندادن:",
     "بقیه‌ی سرویس‌ها هنوز دارن می‌گردن…",
     "تست اتصال",
     "اگه جستجو کار نمی‌کنه اینو بزن تا معلوم بشه هر سرویس دقیق چه خطایی میده. نتیجه رو می‌تونی کپی کنی و بفرستی.",
@@ -851,10 +873,10 @@ val faStrings = Strings(true, arrayOf(
     "پخش، دانلود، ظاهر و عیب‌یابی",
     "شناسایی آهنگ",
     "شناسایی",
-    "بزن، گوش بده، اسم آهنگ رو بگو",
+    "بزن، گوش بده، اسمش بگو",
     "رادیو",
     "رادیو",
-    "ایستگاه‌های بی‌پایان از هر آهنگ، هنرمند یا سبک",
+    "ایستگاه از هر آهنگ",
     "چی داره پخش می‌شه؟",
     "گوشی رو نزدیک صدا بگیر و میکروفون رو بزن. سونووا ۱۲ ثانیه گوش می‌ده و آهنگ رو پیدا می‌کنه — صدا روی گوشی می‌مونه.",
     "داره گوش می‌ده…",
@@ -980,6 +1002,20 @@ val faStrings = Strings(true, arrayOf(
     "رز کوارتز",
     "زمردی",
     "عاج روشن",
+    "این قطعه فقط یک نمونه ۳۰ ثانیه‌ای است، نه آهنگ کامل. منبع دیگری امتحان می‌شود.",
+    "فایل دریافتی کوتاه‌تر از آهنگ بود، پس ذخیره نشد. دوباره تلاش کنید.",
+    "کاوش پلی‌لیست‌ها",
+    "پلی‌لیست‌های رسمی اسپاتیفای و دیزر و جدول‌های برتر. هر کدوم رو باز کنی می‌تونی پخش یا دانلودش کنی.",
+    "پلی‌لیست‌های رسمی اسپاتیفای",
+    "جدول‌های برتر اسپاتیفای",
+    "پلی‌لیست‌های برتر دیزر",
+    "در حال گرفتن پلی‌لیست‌ها…",
+    "پلی‌لیست‌ها گرفته نشدن. اتصال رو چک کن و دوباره امتحان کن.",
+    "جواب نداد",
+    "نمایش همه‌ی سرویس‌ها",
+    "شاید قطع یا مسدود شده. یه کم بعد دوباره امتحان کن، یا نتیجه‌های همه‌ی سرویس‌ها رو ببین.",
+    "پلی‌لیست‌های تو",
+
 ))
 
 val enStrings = Strings(false, arrayOf(
@@ -1092,7 +1128,7 @@ val enStrings = Strings(false, arrayOf(
     "Move down",
     "Download playlist",
     "Delete it? The songs stay in your library.",
-    "No active downloads",
+    "No downloads yet",
     "Everything you download shows up here, with its state and progress.",
     "Clear finished",
     "Running",
@@ -1183,7 +1219,7 @@ val enStrings = Strings(false, arrayOf(
     "Forward 10 seconds",
     "Cancel search",
     "All",
-    "Some services did not answer. Showing results from the rest:",
+    "Some services did not answer:",
     "Still checking the other services…",
     "Connection test",
     "If search is not working, run this to see the exact error from each service. You can copy the report and send it.",
@@ -1243,7 +1279,7 @@ val enStrings = Strings(false, arrayOf(
     "Tap, listen, name that song",
     "Radio",
     "Radio",
-    "Stations from any song, artist or genre",
+    "Stations from any song",
     "What's playing?",
     "Hold your phone near the music and tap the mic. Sonova listens for 12 seconds and finds the song — audio stays on your phone.",
     "Listening…",
@@ -1369,6 +1405,20 @@ val enStrings = Strings(false, arrayOf(
     "Rose Quartz",
     "Emerald",
     "Light Ivory",
+    "That stream is only a 30-second preview, not the full song. Trying another source.",
+    "The downloaded file was shorter than the song, so it was not saved.",
+    "Explore playlists",
+    "Official Spotify and Deezer playlists plus top charts. Open any one to play or download it.",
+    "Spotify official playlists",
+    "Spotify top charts",
+    "Deezer top playlists",
+    "Loading playlists…",
+    "Could not load playlists. Check your connection and try again.",
+    "didn't answer",
+    "Show all services",
+    "It may be down or blocked on this connection. Try again in a moment, or show results from all services.",
+    "Your playlists",
+
 ))
 
 fun Strings.paletteLabel(palette: app.unstream.android.core.ThemePalette): String = when (palette) {

@@ -29,12 +29,16 @@ stations — all in English and Persian (full RTL).
 <p align="center">
   <img src="assets/screenshots/home.png" width="250" alt="Home: search, paste a link, Identify and Radio">
   <img src="assets/screenshots/identify.png" width="250" alt="Identify music with the microphone">
-  <img src="assets/screenshots/radio-stations.png" width="250" alt="Radio stations by genre">
+  <img src="assets/screenshots/playlists.png" width="250" alt="Explore official Spotify and Deezer playlists">
 </p>
 <p align="center">
+  <img src="assets/screenshots/radio-stations.png" width="250" alt="Radio stations by genre">
   <img src="assets/screenshots/live-radio.png" width="250" alt="Live internet radio">
   <img src="assets/screenshots/settings.png" width="250" alt="Settings: theme and palettes">
-  <img src="assets/screenshots/playback-dark.png" width="250" alt="Settings in dark mode: equalizer, loudness, offline mode">
+</p>
+<p align="center">
+  <img src="assets/screenshots/player.png" width="250" alt="Full player: queue, lyrics, speed and timer">
+  <img src="assets/screenshots/playback-dark.png" width="250" alt="Full player in dark mode">
 </p>
 
 ## Features
@@ -75,6 +79,8 @@ stations — all in English and Persian (full RTL).
 - Reads music from the whole device, with albums, artists, playlists and search.
 - Playlists you create yourself, duplicate finder, listening stats, and playlist
   export as **M3U** through the share sheet.
+- **Explore playlists:** official Spotify editorial picks and charts plus Deezer
+  top playlists, opened straight into play/download like any other collection.
 
 ### Identify music
 - Shazam-style recognition: hold the phone near the music, Sonova records a short
@@ -103,15 +109,20 @@ stations — all in English and Persian (full RTL).
   long-press the app icon to jump into Identify, Radio or Search.
 
 ### Built for low-end phones
-- minSdk 26, split APKs per ABI, bounded caches, lazy lists, at most two parallel
-  downloads, no heavy blur or constant animation.
+- minSdk 26, split APKs per ABI plus a universal APK, bounded caches, lazy lists,
+  at most two parallel downloads, light Material 3 Expressive motion (no heavy blur).
 
 ## Download
 
-Latest release (v1.0.22):
+Latest release (v1.0.23) — Material 3 Expressive redesign, Explore playlists and
+honest full-stream playback:
 
-- **arm64** (most phones): [sonova-v1.0.22-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.22/sonova-v1.0.22-arm64.apk)
-- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.22-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.22/sonova-v1.0.22-armeabi-v7a.apk)
+- **Universal** (works on every phone): [sonova-v1.0.23-universal.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-universal.apk)
+- **arm64** (smaller, most phones): [sonova-v1.0.23-arm64.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-arm64.apk)
+- **armeabi-v7a** (older 32-bit phones): [sonova-v1.0.23-armeabi-v7a.apk](https://github.com/sudoRmMyLife/sonova/releases/download/v1.0.23/sonova-v1.0.23-armeabi-v7a.apk)
+
+> Upgrading from v1.0.21 or older? The old signing key was lost, so uninstall the
+> old copy once before installing v1.0.23. Upgrades from v1.0.22 install normally.
 
 [All versions are on the Releases page](https://github.com/sudoRmMyLife/sonova/releases).
 This app is not on Google Play. To install, download the APK and allow your

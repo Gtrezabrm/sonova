@@ -192,6 +192,19 @@ object StreamResolver {
     }
 
     /**
+     * Track ids whose last resolve produced a teaser. Warm prefetch skips
+     * them (the same wrong pick would come back and never be played), while
+     * a real play still resolves fresh in case a good source appears.
+     */
+    private val previewRejected = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    fun markPreviewRejected(trackId: String) {
+        previewRejected += trackId
+    }
+
+    fun hasPreviewRejected(trackId: String): Boolean = trackId in previewRejected
+
+    /**
      * Resolves synchronously. Called from the player's loader thread through
      * the resolving data source, where blocking is expected and shows up as
      * buffering. Throws IOException on failure so the player surfaces an
@@ -204,16 +217,9 @@ object StreamResolver {
         catalogTitle: String? = null,
         catalogArtists: List<String> = emptyList(),
         catalogDurationSec: Int? = null,
-        previewUrl: String? = null,
     ): String {
         if (input.isNullOrBlank()) {
             throw IOException("No source to resolve for track $trackId")
-        }
-        // Preview URLs from providers are untrusted input until parsed:
-        // only plain http(s) URLs may be handed to the player.
-        val safePreview = previewUrl?.trim()?.takeIf {
-            it.startsWith("https://", ignoreCase = true) ||
-                it.startsWith("http://", ignoreCase = true)
         }
         cachedUrl(trackId, input)?.let { return it }
         if (!warm) {
@@ -355,13 +361,6 @@ object StreamResolver {
             if (app.unstream.android.data.InnerTube.isBotWalled() &&
                 !input.contains("soundcloud.com")
             ) {
-                if (!safePreview.isNullOrBlank()) {
-                    logLive(
-                        "RESULT preview fallback (30s preview), " +
-                            "YouTube bot-walled and source race found nothing",
-                    )
-                    return safePreview
-                }
                 logLive(
                     "RESULT fail YouTube bot-walled and source race " +
                         "found nothing totalMs=${System.currentTimeMillis() - resolveStart}",
@@ -377,7 +376,7 @@ object StreamResolver {
             if (!AppGraph.ytDlp.isInitialized) {
                 AppGraph.ytDlp.warmUp()
                 val waitStart = System.currentTimeMillis()
-                val waitLimit = if (safePreview.isNullOrBlank()) 45_000L else 8_000L
+                val waitLimit = 45_000L
                 while (!AppGraph.ytDlp.isInitialized &&
                     System.currentTimeMillis() - waitStart < waitLimit
                 ) {
@@ -387,15 +386,6 @@ object StreamResolver {
                             "${(System.currentTimeMillis() - waitStart) / 1000}s: " +
                             AppGraph.ytDlp.initProgress.value,
                     )
-                }
-                if (!AppGraph.ytDlp.isInitialized &&
-                    !safePreview.isNullOrBlank()
-                ) {
-                    logLive(
-                        "RESULT preview fallback (30s preview), yt-dlp init " +
-                            "still running: ${AppGraph.ytDlp.initProgress.value}",
-                    )
-                    return safePreview
                 }
             }
             try {
@@ -407,13 +397,9 @@ object StreamResolver {
                         "${e.javaClass.simpleName}: ${e.message}",
                 )
                 logLive("init trace:\n" + AppGraph.ytDlp.initReport().trim())
-                if (safePreview.isNullOrBlank()) {
-                    throw IOException(
-                        "other: yt-dlp init failed | ${cleanYtError(e.message)}", e,
-                    )
-                }
-                logLive("RESULT preview fallback (30s preview), init failed")
-                return safePreview
+                throw IOException(
+                    "other: yt-dlp init failed | ${cleanYtError(e.message)}", e,
+                )
             }
             val processId = "unstream-stream-$trackId-${System.nanoTime()}"
             if (warm) activeWarmProcessId = processId
@@ -632,14 +618,9 @@ object StreamResolver {
                     return resolved
                 }
 
-                // Preview fallback, clearly logged and never cached as
-                // the full track, so the next play retries full resolve.
-                if (!safePreview.isNullOrBlank()) {
-                    logStep("RESULT preview fallback (30s preview), full resolve failed: $lastError")
-                    PlayLog.record(appContext, steps.toString().trim())
-                    return safePreview
-                }
-
+                // No preview fallback: handing the player a 30 second
+                // Apple/Deezer teaser looked exactly like a broken song.
+                // Better an honest error the UI explains.
                 logStep("RESULT fail totalMs=${System.currentTimeMillis() - startedAt}")
                 PlayLog.record(appContext, steps.toString().trim())
                 throw IOException("other: stream resolve failed | ${lastError ?: "unknown"}")
@@ -753,7 +734,6 @@ object StreamResolver {
                 catalogTitle = track.title,
                 catalogArtists = track.artists,
                 catalogDurationSec = track.durationSec,
-                previewUrl = track.previewUrl,
             )
         }
             .onFailure { Log.w(TAG, "Resolve failed for ${track.id}", it) }
@@ -768,6 +748,7 @@ object StreamResolver {
      */
     fun warm(track: Track?, scope: CoroutineScope) {
         if (track == null || !needsResolve(track)) return
+        if (hasPreviewRejected(track.id)) return
         if (isMetered()) return
         val input = inputFor(track) ?: return
         if (cachedUrl(track.id, input) != null) return
@@ -784,7 +765,6 @@ object StreamResolver {
                         catalogTitle = track.title,
                         catalogArtists = track.artists,
                         catalogDurationSec = track.durationSec,
-                        previewUrl = track.previewUrl,
                     )
                 }
                     .onFailure { Log.w(TAG, "Warm resolve failed for ${track.id}: ${it.message}") }

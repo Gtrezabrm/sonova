@@ -386,7 +386,53 @@ fun matchRejectionReason(
         return "duration drift ${candidateDurationSec - targetSec}s " +
             "(want ${targetSec}s got ${candidateDurationSec}s)"
     }
+    // Never accept a teaser as the song. A 30 second clip is how Apple
+    // Music and Deezer previews, SoundCloud policy snippets and
+    // "full song snippet" uploads sound, and the user hears it as a
+    // broken track. The check runs even when the catalog duration is
+    // unknown, because the length is the whole problem there.
+    if (candidateDurationSec != null && candidateDurationSec > 0) {
+        val wanted = targetSec?.takeIf { it > 0 }
+        if (isPreviewSizedLength(candidateDurationSec, wanted)) {
+            return "preview-length candidate ${candidateDurationSec}s" +
+                (wanted?.let { " (want ${wanted}s)" } ?: "")
+        }
+    }
     return null
+}
+
+/** Durations a real song is never this short: a preview or a snippet. */
+const val MIN_FULL_TRACK_SEC = 55
+
+/**
+ * True when a candidate is a teaser rather than a song. Below
+ * [MIN_FULL_TRACK_SEC] nothing is a real track, and a candidate that is
+ * far shorter than the catalog duration (less than 60% of it, with at
+ * least a 25 second gap) is a snippet even when it passes the 55 second
+ * floor, such as a 60 second cut of a 4 minute song.
+ */
+fun isPreviewSizedLength(candidateSec: Int, targetSec: Int?): Boolean {
+    if (candidateSec <= 0) return false
+    if (candidateSec < MIN_FULL_TRACK_SEC) return true
+    if (targetSec != null && targetSec > 0) {
+        val ratio = candidateSec.toDouble() / targetSec.toDouble()
+        if (ratio < 0.6 && targetSec - candidateSec >= 25) return true
+    }
+    return false
+}
+
+/**
+ * A played or downloaded stream that is dramatically shorter than the
+ * catalog duration is a preview or a truncated download, not the song.
+ * Used after the fact (the player knows the real length only once the
+ * data source opens) and before a file is accepted.
+ */
+fun isTruncatedAudio(actualSec: Int?, expectedSec: Int?): Boolean {
+    val actual = actualSec?.takeIf { it > 0 } ?: return false
+    val expected = expectedSec?.takeIf { it > 0 } ?: return false
+    if (expected < MIN_FULL_TRACK_SEC) return false
+    if (actual >= expected - 20) return false
+    return actual < expected * 0.7
 }
 
 /**

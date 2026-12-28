@@ -181,8 +181,6 @@ class PlaybackService : MediaSessionService() {
                         ?.split("\n")?.filter { it.isNotBlank() }.orEmpty(),
                         catalogDurationSec = uri.getQueryParameter("d")
                             ?.toIntOrNull()?.takeIf { it > 0 },
-                    previewUrl = uri.getQueryParameter("p")
-                        ?.takeIf { it.isNotBlank() },
                     )
                 } catch (e: Throwable) {
                     // Any resolve failure, native Error included, is a

@@ -1,7 +1,9 @@
 package app.unstream.android.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,16 +73,26 @@ fun CollectionScreen(
         CollectionInfo.Kind.ARTIST -> Icons.Filled.Person
     }
 
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 18.dp),
-            ) {
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom(0.9f)
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 12.dp),
+                ) {
+                val backInteraction = remember { MutableInteractionSource() }
+                val backShape = rememberPressShape(backInteraction, rest = 22.dp, pressed = 15.dp)
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape)
+                    Modifier.size(44.dp)
+                        .pressScale(backInteraction, 0.9f)
+                        .clip(backShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = onBack),
+                        .clickable(
+                            interactionSource = backInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onBack,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     // AutoMirrored: flips in RTL, which is what a back arrow must do.
@@ -89,7 +101,7 @@ fun CollectionScreen(
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Artwork(
-                        info.artworkUrl, 118.dp, corner = 24.dp,
+                        info.artworkUrl, 118.dp, corner = 28.dp,
                         round = info.kind == CollectionInfo.Kind.ARTIST,
                     )
                     Spacer(Modifier.width(18.dp))
@@ -118,7 +130,7 @@ fun CollectionScreen(
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(
-                            info.title, style = MaterialTheme.typography.headlineMedium,
+                            info.title, style = MaterialTheme.typography.headlineMediumEmphasized,
                             maxLines = 3, overflow = TextOverflow.Ellipsis,
                         )
                         val subtitleText = s.subtitleDisplay(info.subtitle, info.kind, info.source)
@@ -191,6 +203,7 @@ fun CollectionScreen(
                             else tracks.indices.toSet()
                         }
                     }
+                }
                 }
             }
         }

@@ -1,9 +1,11 @@
 package app.unstream.android.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +53,6 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -125,23 +126,26 @@ fun SettingsScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 40.dp),
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().background(headerBrush()),
+            contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item(key = "header") {
-                Column(
-                    Modifier.fillMaxWidth().background(headerBrush())
-                        .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 18.dp),
-                ) {
-                    Text(
-                        s.settings, style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        s.settingsHint, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Box(Modifier.fillMaxWidth()) {
+                    ScreenHeaderBloom()
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 12.dp),
+                    ) {
+                        Text(
+                            s.settings, style = MaterialTheme.typography.headlineLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            s.settingsHint, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -505,7 +509,7 @@ fun SettingsScreen(
                             is YtDlpUpdateState.Running -> {
                                 Spacer(Modifier.height(12.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    WavyCircularProgress(size = 24.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Text(s.updating, style = MaterialTheme.typography.bodyMedium)
                                 }
@@ -647,7 +651,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(12.dp))
                         if (probing) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                WavyCircularProgress(size = 24.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Text(s.testingConnection, style = MaterialTheme.typography.bodyMedium)
                             }
@@ -805,7 +809,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showLicenses = false }) { Text(s.close) }
             },
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(32.dp),
         )
     }
 }
@@ -830,7 +834,7 @@ private fun GroupHeader(icon: ImageVector, title: String, hint: String? = null) 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                title, style = MaterialTheme.typography.titleMedium,
+                title, style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             if (hint != null) {
@@ -852,17 +856,23 @@ private fun PaletteCard(
     onClick: () -> Unit,
 ) {
     val swatches = paletteSwatches(palette)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 20.dp, pressed = 14.dp)
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .pressScale(interaction, 0.95f)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(16.dp),
+                shape = shape,
             )
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+            ) { onClick() }
             .semantics { this.selected = selected; role = Role.RadioButton }
             .padding(12.dp),
     ) {
@@ -878,7 +888,9 @@ private fun PaletteCard(
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                label, style = MaterialTheme.typography.titleSmall,
+                label,
+                style = if (selected) MaterialTheme.typography.titleSmallEmphasized
+                else MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -897,8 +909,12 @@ private fun PaletteCard(
 private fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
-        shape = RoundedCornerShape(24.dp),
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                RoundedCornerShape(28.dp),
+            ),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(vertical = 6.dp)) { content() }

@@ -721,6 +721,40 @@ class DownloadManagerImpl(
         fun requireCurrent() {
             if (!isCurrent(job.id, generation)) throw CancellationException("stale attempt")
         }
+        // Reject a teaser before it is tagged and shown as a downloaded
+        // song. A 30 second file for a 3 minute track is a preview or a
+        // truncated transfer: delete it and let the next source try.
+        val actualSec = Tagging.durationSeconds(output)
+        val expectedSec = track.durationSec
+        if (actualSec != null && app.unstream.android.data.isTruncatedAudio(
+                actualSec, expectedSec,
+            )
+        ) {
+            android.util.Log.w(
+                "SonovaDownload",
+                "rejecting short file ${output.name}: ${actualSec}s of " +
+                    "${expectedSec ?: "?"}s",
+            )
+            output.delete()
+            throw ProviderException(
+                "not_found: source served a ${actualSec}s clip, not the full track",
+            )
+        }
+        if (actualSec == null && expectedSec == null) {
+            // Unknown container and unknown catalog length: the byte size
+            // is the only clue left. A full song is never a few hundred KB.
+            val kbps = job.quality.kbps ?: 128
+            val minimumBytes = 400_000L
+            if (output.length() < minimumBytes && output.length() < kbps * 20L) {
+                android.util.Log.w(
+                    "SonovaDownload",
+                    "rejecting tiny unknown-length file ${output.name}: " +
+                        "${output.length()} bytes",
+                )
+                output.delete()
+                throw ProviderException("not_found: download was too short to be a song")
+            }
+        }
         updateJobIfCurrent(job.id, generation) {
             it.copy(state = DownloadState.TAGGING, progress = 1f, etaSec = null)
         }
@@ -1204,6 +1238,7 @@ class DownloadManagerImpl(
             "cookies" -> "cookies problem"
             "encoding" -> "audio conversion failed"
             "not_found" -> "no matching audio found"
+            "preview_only" -> "the source only had a preview clip"
             "storage" -> "not enough free space"
             "interrupted" -> "download was interrupted"
             else -> "download failed"
@@ -1256,7 +1291,7 @@ class DownloadManagerImpl(
         const val ATTEMPT_TIMEOUT_MS = 90_000L
         val KNOWN_KINDS = setOf(
             "bot_check", "tls", "cookies", "network", "encoding", "not_found",
-            "storage", "interrupted", "other",
+            "storage", "interrupted", "preview_only", "other",
         )
         const val PREFS = "downloads"
         const val KEY_JOBS = "active_jobs"

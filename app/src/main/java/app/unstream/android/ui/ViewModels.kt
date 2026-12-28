@@ -11,6 +11,7 @@ import app.unstream.android.core.AppSettings
 import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.DownloadJob
 import app.unstream.android.core.DownloadState
+import app.unstream.android.core.ExplorePlaylists
 import app.unstream.android.core.Lyrics
 import app.unstream.android.core.Playlist
 import app.unstream.android.core.Quality
@@ -256,12 +257,56 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+data class ExploreState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val official: List<CollectionInfo> = emptyList(),
+    val charts: List<CollectionInfo> = emptyList(),
+    val deezer: List<CollectionInfo> = emptyList(),
+    val failed: Boolean = false,
+) {
+    val hasContent: Boolean
+        get() = official.isNotEmpty() || charts.isNotEmpty() || deezer.isNotEmpty()
+}
+
 class PlaylistsViewModel(app: Application) : AndroidViewModel(app) {
     val listState = LazyListState()
     val detailListState = LazyListState()
     private val library = AppGraph.library(app)
+    private val catalog = AppGraph.catalog(app)
     val playlists: StateFlow<List<Playlist>> = library.playlists
     val libraryTracks: StateFlow<List<Track>> = library.tracks
+
+    private val _explore = MutableStateFlow(ExploreState())
+    val explore: StateFlow<ExploreState> = _explore.asStateFlow()
+    private var exploreJob: Job? = null
+
+    fun loadExplore(force: Boolean = false) {
+        val current = _explore.value
+        if (exploreJob?.isActive == true) return
+        if (!force && current.loaded) return
+        _explore.value = current.copy(loading = true, failed = false)
+        exploreJob = viewModelScope.launch {
+            val data = try {
+                catalog.explorePlaylists(force)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+            _explore.value = if (data == null) {
+                current.copy(loading = false, loaded = true, failed = true)
+            } else {
+                ExploreState(
+                    loading = false, loaded = true,
+                    official = data.spotifyOfficial,
+                    charts = data.spotifyCharts,
+                    deezer = data.deezerTop,
+                    failed = data.isEmpty,
+                )
+            }
+        }
+    }
 
     fun tracksFor(playlist: Playlist): List<Track> =
         runCatching { library.tracksFor(playlist) }.getOrDefault(emptyList())

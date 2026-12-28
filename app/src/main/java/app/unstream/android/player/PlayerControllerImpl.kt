@@ -69,6 +69,10 @@ class PlayerControllerImpl(context: Context) : PlayerController {
     private val pending = ArrayDeque<(MediaController) -> Unit>()
 
     private var consecutiveErrors = 0
+
+    /** Ids whose resolved stream turned out to be a teaser, so the
+     *  controller never silently retries the same 30 second clip. */
+    private val previewRejected = HashSet<String>()
     private var tickerJob: Job? = null
     private var sleepJob: Job? = null
     private var sleepAfterTrack = false
@@ -246,16 +250,19 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) {
-                consecutiveErrors = 0
-                _state.update {
-                    it.copy(
-                        failedIndices = it.failedIndices - it.index,
-                        errorMessage = null,
-                    )
-                }
-                warmNext()
+            if (playbackState != Player.STATE_READY) return
+            // Real length is known only now. If the stream is a teaser
+            // (30 second preview, snippet, truncated file) it must not
+            // pass as the song: flag the row, surface the reason and skip.
+            if (rejectIfPreview()) return
+            consecutiveErrors = 0
+            _state.update {
+                it.copy(
+                    failedIndices = it.failedIndices - it.index,
+                    errorMessage = null,
+                )
             }
+            warmNext()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -496,6 +503,75 @@ class PlayerControllerImpl(context: Context) : PlayerController {
         connected.seekTo(target, 0L)
         connected.prepare()
         if (wasPlayWhenReady) connected.play()
+    }
+
+    /**
+     * Detects a stream whose real duration betrays it as a preview and
+     * reacts like a failed track: mark it, explain, skip on. Returns
+     * true when it acted, so the caller does not clear the error.
+     */
+    private fun rejectIfPreview(): Boolean {
+        val connected = controller ?: return false
+        val current = _state.value
+        val track = current.current ?: return false
+        if (track.source == Source.RADIO) return false
+        val actualMs = connected.duration
+        if (actualMs <= 0) return false
+        val actualSec = (actualMs / 1000L).toInt()
+        val preview = app.unstream.android.data.isTruncatedAudio(
+            actualSec, track.durationSec,
+        ) || (track.durationSec == null &&
+            track.source != Source.LOCAL &&
+            actualSec < app.unstream.android.data.MIN_FULL_TRACK_SEC)
+        if (!preview) return false
+        // This URL is a teaser: never hand it out again, and never treat
+        // a background resolve of this id as "warm and ready".
+        StreamResolver.invalidate(track.id)
+        StreamResolver.markPreviewRejected(track.id)
+        previewRejected += track.id
+        Log.w(
+            TAG,
+            "Preview stream rejected for ${track.id}: ${actualSec}s " +
+                "of ${track.durationSec ?: "?"}s",
+        )
+        val atLast = current.index >= current.queue.lastIndex
+        val canSkip = current.queue.size > 1 &&
+            consecutiveErrors < MAX_CONSECUTIVE_ERRORS &&
+            !(atLast && current.repeat == RepeatMode.OFF && !current.shuffle)
+        if (!canSkip) {
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = "preview_only: ${track.title}",
+                    failedIndices = it.failedIndices + current.index,
+                )
+            }
+            connected.pause()
+            persistQueue()
+            return true
+        }
+        consecutiveErrors++
+        val target = if (current.index + 1 < current.queue.size) {
+            current.index + 1
+        } else {
+            0
+        }
+        val wasPlaying = connected.playWhenReady
+        lastStructuralAtMs = System.currentTimeMillis()
+        _state.update {
+            it.copy(
+                index = target,
+                positionMs = 0L,
+                isBuffering = true,
+                errorMessage = "preview_only: ${track.title}",
+                failedIndices = it.failedIndices + current.index,
+            )
+        }
+        connected.seekTo(target, 0L)
+        connected.prepare()
+        if (wasPlaying) connected.play()
+        return true
     }
 
     private fun warmNext() {

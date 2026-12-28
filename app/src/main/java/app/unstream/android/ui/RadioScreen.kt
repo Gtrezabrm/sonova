@@ -1,8 +1,10 @@
 package app.unstream.android.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +50,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -165,12 +167,20 @@ private fun RadioHeader(
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val closeInteraction = remember { MutableInteractionSource() }
+            val closeShape = rememberPressShape(closeInteraction, rest = 22.dp, pressed = 15.dp)
             Box(
-                Modifier.size(44.dp).clip(CircleShape)
+                Modifier.size(44.dp)
+                    .pressScale(closeInteraction, 0.9f)
+                    .clip(closeShape)
                     .background(scheme.surfaceContainerHigh.copy(alpha = 0.9f))
-                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), closeShape)
                     .semantics { role = Role.Button }
-                    .clickable(onClick = onClose),
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onClose,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -181,7 +191,7 @@ private fun RadioHeader(
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    s.radio, style = MaterialTheme.typography.titleLarge,
+                    s.radio, style = MaterialTheme.typography.titleLargeEmphasized,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -241,10 +251,13 @@ private fun RadioTabButton(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 21.dp, pressed = 14.dp)
     Box(
         modifier = modifier
             .height(42.dp)
-            .clip(RoundedCornerShape(50))
+            .pressScale(interaction, 0.96f)
+            .clip(shape)
             .background(
                 if (selected) {
                     Brush.horizontalGradient(listOf(scheme.primary, scheme.tertiary))
@@ -253,11 +266,17 @@ private fun RadioTabButton(
                 },
             )
             .semantics { role = Role.Tab; this.selected = selected }
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            label, style = MaterialTheme.typography.labelLarge,
+            label,
+            style = if (selected) MaterialTheme.typography.labelLargeEmphasized
+            else MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -475,16 +494,22 @@ private fun GenreCard(
     modifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
-    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 26.dp, pressed = 18.dp)
     val title = genre.title(s)
     Box(
         modifier = modifier
             .height(88.dp)
+            .pressScale(interaction, 0.95f)
             .shadow(4.dp, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(genre.colors))
             .semantics { role = Role.Button; contentDescription = title }
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         // Soft light bloom in the upper corner, like album art glass.
         Box(
@@ -503,7 +528,7 @@ private fun GenreCard(
         )
         Column(Modifier.fillMaxSize().padding(14.dp)) {
             Text(
-                title, style = MaterialTheme.typography.titleMedium,
+                title, style = MaterialTheme.typography.titleMediumEmphasized,
                 fontWeight = FontWeight.Bold, color = Color.White,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -514,10 +539,7 @@ private fun GenreCard(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    starting -> CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp), color = Color.White,
-                        strokeWidth = 2.dp,
-                    )
+                    starting -> MorphLoader(size = 18.dp, color = Color.White)
                     playing -> PlayingBars()
                     else -> Icon(
                         Icons.Filled.PlayArrow, contentDescription = null,
@@ -538,11 +560,18 @@ private fun SeedArtistRow(
 ) {
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
             .background(scheme.surfaceContainerLow.copy(alpha = 0.86f))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -550,7 +579,7 @@ private fun SeedArtistRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                artist.title, style = MaterialTheme.typography.titleSmall,
+                artist.title, style = MaterialTheme.typography.titleSmallEmphasized,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -571,19 +600,26 @@ private fun SeedTrackRow(
 ) {
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
             .background(scheme.surfaceContainerLow.copy(alpha = 0.86f))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track.artworkUrl, 52.dp, corner = 14.dp)
+        Artwork(track.artworkUrl, 52.dp, corner = 16.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                track.title, style = MaterialTheme.typography.titleSmall,
+                track.title, style = MaterialTheme.typography.titleSmallEmphasized,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -604,9 +640,7 @@ private fun StationRowTrailing(starting: Boolean, playing: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         when {
-            starting -> CircularProgressIndicator(
-                modifier = Modifier.size(18.dp), color = scheme.primary, strokeWidth = 2.dp,
-            )
+            starting -> MorphLoader(size = 20.dp, color = scheme.primary)
             playing -> PlayingBars()
             else -> Icon(
                 Icons.Filled.PlayArrow, contentDescription = null,
@@ -625,10 +659,16 @@ private fun ArtistStationCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = CircleShape
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier.width(104.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .pressScale(interaction, 0.94f)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -653,10 +693,7 @@ private fun ArtistStationCard(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    starting -> CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp), color = scheme.onPrimary,
-                        strokeWidth = 2.dp,
-                    )
+                    starting -> MorphLoader(size = 16.dp, color = scheme.onPrimary)
                     playing -> PlayingBars()
                     else -> Icon(
                         Icons.Filled.PlayArrow, contentDescription = null,
@@ -928,7 +965,7 @@ private fun RadioSearchField(
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = scheme.surfaceContainerLow,
         shadowElevation = 6.dp,
         border = androidx.compose.foundation.BorderStroke(
@@ -959,22 +996,40 @@ private fun RadioSearchField(
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
             )
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(16.dp))
-                    .background(scheme.surfaceContainerHighest)
-                    .clickable(onClick = onClear),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Close, contentDescription = s.close,
-                    tint = scheme.primary, modifier = Modifier.size(20.dp),
-                )
+            if (value.isNotEmpty()) {
+                val clearInteraction = remember { MutableInteractionSource() }
+                val clearShape = rememberPressShape(clearInteraction, rest = 16.dp, pressed = 10.dp)
+                Box(
+                    Modifier.size(44.dp)
+                        .pressScale(clearInteraction, 0.9f)
+                        .clip(clearShape)
+                        .background(scheme.surfaceContainerHighest)
+                        .clickable(
+                            interactionSource = clearInteraction,
+                            indication = LocalIndication.current,
+                            onClick = onClear,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close, contentDescription = s.close,
+                        tint = scheme.primary, modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
             }
-            Spacer(Modifier.width(6.dp))
+            val submitInteraction = remember { MutableInteractionSource() }
+            val submitShape = rememberPressShape(submitInteraction, rest = 18.dp, pressed = 12.dp)
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(17.dp))
-                    .background(scheme.primary)
-                    .clickable(onClick = onSubmit),
+                Modifier.size(48.dp)
+                    .pressScale(submitInteraction, 0.9f)
+                    .clip(submitShape)
+                    .background(Brush.linearGradient(listOf(scheme.primary, scheme.secondary)))
+                    .clickable(
+                        interactionSource = submitInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onSubmit,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -989,18 +1044,28 @@ private fun RadioSearchField(
 @Composable
 private fun RadioChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 16.dp)
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = shape,
         color = if (selected) scheme.primary else scheme.surfaceContainerHigh.copy(alpha = 0.92f),
         border = if (selected) null else androidx.compose.foundation.BorderStroke(
             1.dp, scheme.outlineVariant.copy(alpha = 0.4f),
         ),
-        modifier = Modifier.heightIn(min = 42.dp)
+        modifier = Modifier.heightIn(min = 44.dp)
+            .pressScale(interaction, 0.94f)
+            .clip(shape)
             .semantics { role = Role.Tab; this.selected = selected }
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         Text(
-            label, style = MaterialTheme.typography.labelLarge,
+            label,
+            style = if (selected) MaterialTheme.typography.labelLargeEmphasized
+            else MaterialTheme.typography.labelLarge,
             color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -1017,7 +1082,8 @@ private fun StationCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 26.dp, pressed = 19.dp)
     val fill = if (isCurrent) {
         Brush.horizontalGradient(
             listOf(
@@ -1035,6 +1101,7 @@ private fun StationCard(
     }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+            .pressScale(interaction, 0.98f)
             .shadow(if (isCurrent) 8.dp else 1.dp, shape, clip = false)
             .clip(shape)
             .background(fill)
@@ -1044,7 +1111,11 @@ private fun StationCard(
                 else scheme.outlineVariant.copy(alpha = 0.42f),
                 shape,
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

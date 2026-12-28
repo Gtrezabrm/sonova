@@ -91,6 +91,18 @@ object Tagging {
         }
     }
 
+    /**
+     * Actual length of an audio file in seconds, read from its header.
+     * Null when the container is unknown or unreadable. Used before a
+     * download is accepted so a teaser or a truncated transfer can never
+     * be saved as the song.
+     */
+    fun durationSeconds(file: File): Int? = try {
+        AudioFileIO.read(file).audioHeader?.trackLength?.takeIf { it > 0 }
+    } catch (e: Exception) {
+        null
+    }
+
     private suspend fun fetchCover(url: String?, dir: File?, http: HttpClient): File? {
         if (url.isNullOrBlank() || dir == null) return null
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null

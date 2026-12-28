@@ -4,8 +4,11 @@ import androidx.compose.runtime.mutableStateOf
 
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,7 +33,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,13 +73,15 @@ fun DownloadsScreen(
             .toFloat() / active.size
     }
 
-    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 16.dp),
-            ) {
-                Text(s.downloads, style = MaterialTheme.typography.headlineLarge)
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom()
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 10.dp),
+                ) {
+                Text(s.downloads, style = MaterialTheme.typography.headlineLargeEmphasized)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "${s.n(active.size)} ${s.active} · ${s.n(finished.size)} ${s.finished}",
@@ -94,15 +97,11 @@ fun DownloadsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
+                    WavyLinearProgress(
                         progress = { overall.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         if (active.size > pausedCount) {
                             TonalActionButton(
@@ -131,6 +130,7 @@ fun DownloadsScreen(
                 if (finished.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     TonalActionButton(s.clearFinished, Icons.Filled.Close) { viewModel.clearFinished() }
+                }
                 }
             }
         }
@@ -186,10 +186,24 @@ private fun JobRow(
     }
     var showRawError by remember(job.id) { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier),
-        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = onPlay != null,
+                onClick = { onPlay?.invoke() },
+            ),
+        shape = shape,
+        color = scheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, scheme.outlineVariant.copy(alpha = 0.4f),
+        ),
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +211,7 @@ private fun JobRow(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        job.track.title, style = MaterialTheme.typography.titleSmall,
+                        job.track.title, style = MaterialTheme.typography.titleSmallEmphasized,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(3.dp))
@@ -264,20 +278,12 @@ private fun JobRow(
             ) {
                 Spacer(Modifier.height(9.dp))
                 if (job.progress > 0f) {
-                    LinearProgressIndicator(
+                    WavyLinearProgress(
                         progress = { job.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        strokeCap = StrokeCap.Round,
-                    )
+                    WavyIndeterminateProgress(modifier = Modifier.fillMaxWidth())
                 }
             }
             val error = job.error

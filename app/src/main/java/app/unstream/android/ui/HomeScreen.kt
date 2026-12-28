@@ -1,10 +1,21 @@
 package app.unstream.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
@@ -35,13 +48,17 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
@@ -54,9 +71,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -131,17 +152,19 @@ fun HomeScreen(
 
     val showHero = state is SearchUiState.Idle || state is SearchUiState.Failed
 
-    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "hero") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 26.dp, bottom = 14.dp),
-            ) {
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom()
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 12.dp, bottom = 8.dp),
+                ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SonovaLogo(48.dp)
-                    Spacer(Modifier.width(13.dp))
+                    SonovaLogo(40.dp)
+                    Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.appName, style = MaterialTheme.typography.titleLarge)
+                        Text(s.appName, style = MaterialTheme.typography.titleLargeEmphasized)
                         Text(
                             "LOOMDEV by Mehdi Rajabi",
                             style = MaterialTheme.typography.bodySmall,
@@ -152,7 +175,7 @@ fun HomeScreen(
                 if (showHero) {
                     // Full hero on first run, compact once there is history.
                     val firstRun = recent.isEmpty()
-                    Spacer(Modifier.height(if (firstRun) 20.dp else 14.dp))
+                    Spacer(Modifier.height(if (firstRun) 12.dp else 10.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
@@ -177,21 +200,21 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         s.heroTitle,
-                        style = if (firstRun) MaterialTheme.typography.displayMedium
-                        else MaterialTheme.typography.headlineLarge,
+                        style = if (firstRun) MaterialTheme.typography.headlineLargeEmphasized
+                        else MaterialTheme.typography.headlineSmallEmphasized,
                     )
                     if (firstRun) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            s.heroBlurb, style = MaterialTheme.typography.bodyLarge,
+                            s.heroBlurb, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
                 SearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -211,10 +234,10 @@ fun HomeScreen(
                     focusRequester = searchFocus,
                 )
                 if (showHero) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         DiscoverActionCard(
                             icon = Icons.Filled.Mic,
@@ -233,18 +256,20 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
-                        listOf(Source.SPOTIFY, Source.YOUTUBE, Source.SOUNDCLOUD, Source.DEEZER, Source.APPLE)
-                            .forEach { source ->
-                                ServiceChip(source, selected = sourceFilter == source) {
-                                    sourceFilter = if (sourceFilter == source) null else source
-                                }
+                        items(
+                            listOf(Source.SPOTIFY, Source.YOUTUBE, Source.SOUNDCLOUD, Source.DEEZER, Source.APPLE),
+                        ) { source ->
+                            ServiceChip(source, selected = sourceFilter == source) {
+                                sourceFilter = if (sourceFilter == source) null else source
                             }
+                        }
                     }
+                }
                 }
             }
         }
@@ -254,7 +279,7 @@ fun HomeScreen(
                 if (recent.isNotEmpty()) {
                     item(key = "recent") {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -283,8 +308,8 @@ fun HomeScreen(
                             )
                         }
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(recent, key = { it }) { entry ->
                                 RecentChip(entry, viewModel.isLink(entry)) {
@@ -424,12 +449,10 @@ fun HomeScreen(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         )
                     }
-                    LinearProgressIndicator(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    WavyIndeterminateProgress(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(4.dp))
                     SkeletonRows(count = 6)
                 }
             }
@@ -477,13 +500,26 @@ fun HomeScreen(
                     results.artists.size + results.playlists.size
                 if (total == 0) {
                     item(key = "empty") {
-                        EmptyState(
-                            Icons.Filled.Search,
-                            "${s.nothingFound}: ${current.query}",
-                            s.nothingFoundHint,
-                            actionLabel = if (sourceFilter != null) s.sourceFilterAll else null,
-                            onAction = if (sourceFilter != null) ({ sourceFilter = null }) else null,
-                        )
+                        val failed = sourceFilter?.takeIf { it in all.failedSources }
+                        if (failed != null) {
+                            val detail = all.providerErrors[failed]?.takeIf { it.isNotBlank() }
+                            EmptyState(
+                                Icons.Filled.CloudOff,
+                                s.sourceLabel(failed) + " " + s.sourceDidNotAnswer,
+                                if (detail != null) s.sourceDidNotAnswerHint + "\n\n" + detail
+                                else s.sourceDidNotAnswerHint,
+                                actionLabel = s.showAllSources,
+                                onAction = { sourceFilter = null },
+                            )
+                        } else {
+                            EmptyState(
+                                Icons.Filled.Search,
+                                "${s.nothingFound}: ${current.query}",
+                                s.nothingFoundHint,
+                                actionLabel = if (sourceFilter != null) s.sourceFilterAll else null,
+                                onAction = if (sourceFilter != null) ({ sourceFilter = null }) else null,
+                            )
+                        }
                     }
                 } else {
                     item(key = "resultsTitle") {
@@ -713,52 +749,73 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServiceChip(source: Source, selected: Boolean, onClick: () -> Unit) {
     val s = LocalStrings.current
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.heightIn(min = 44.dp)
-            .semantics { role = Role.Button; this.selected = selected }
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val scheme = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                s.sourceLabel(source), style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
             Box(Modifier.size(8.dp).clip(CircleShape).background(sourceColor(source)))
-            Spacer(Modifier.width(7.dp))
-            Text(s.sourceLabel(source), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+        },
+        shapes = FilterChipDefaults.shapes(),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = scheme.surfaceContainerHigh,
+            labelColor = scheme.onSurface,
+            selectedContainerColor = scheme.primaryContainer,
+            selectedLabelColor = scheme.onPrimaryContainer,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = scheme.outlineVariant.copy(alpha = 0.5f),
+            selectedBorderColor = scheme.primary.copy(alpha = 0.55f),
+        ),
+    )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RecentChip(entry: String, isLink: Boolean, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onClick),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                if (isLink) Icons.Filled.Link else Icons.Filled.Search,
-                contentDescription = null, modifier = Modifier.size(15.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(7.dp))
+    val scheme = MaterialTheme.colorScheme
+    FilterChip(
+        selected = false,
+        onClick = onClick,
+        label = {
             Text(
                 if (isLink) linkLabel(entry) else entry,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 180.dp),
             )
-        }
-    }
+        },
+        leadingIcon = {
+            Icon(
+                if (isLink) Icons.Filled.Link else Icons.Filled.Search,
+                contentDescription = null, modifier = Modifier.size(16.dp),
+            )
+        },
+        shapes = FilterChipDefaults.shapes(),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = scheme.surfaceContainerHigh,
+            labelColor = scheme.onSurface,
+            iconColor = scheme.primary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = false,
+            borderColor = scheme.outlineVariant.copy(alpha = 0.5f),
+        ),
+        modifier = Modifier.heightIn(min = 44.dp),
+    )
 }
 
 private fun linkLabel(url: String): String {
@@ -774,6 +831,7 @@ private fun linkLabel(url: String): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchField(
     value: String,
@@ -785,13 +843,34 @@ private fun SearchField(
     focusRequester: FocusRequester? = null,
 ) {
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) scheme.primary.copy(alpha = 0.85f)
+        else scheme.outlineVariant.copy(alpha = 0.6f),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "searchBorder",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (focused) 22.dp else 28.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "searchCorner",
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (focused) 10.dp else 5.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "searchElevation",
+    )
+    val shape = RoundedCornerShape(corner)
+    val pasteInteraction = remember { MutableInteractionSource() }
+    val pasteShape = rememberPressShape(pasteInteraction, rest = 16.dp, pressed = 10.dp)
+    val submitInteraction = remember { MutableInteractionSource() }
+    val submitShape = rememberPressShape(submitInteraction, rest = 18.dp, pressed = 12.dp)
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 6.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        ),
+        shape = shape,
+        color = scheme.surfaceContainerLow,
+        shadowElevation = elevation,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -806,10 +885,12 @@ private fun SearchField(
             TextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).then(
-                    if (focusRequester != null) Modifier.focusRequester(focusRequester)
-                    else Modifier,
-                ),
+                modifier = Modifier.weight(1f)
+                    .onFocusChanged { focused = it.isFocused }
+                    .then(
+                        if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                        else Modifier,
+                    ),
                 placeholder = {
                     Text(s.searchHint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
@@ -827,28 +908,40 @@ private fun SearchField(
             )
             }
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable(onClick = if (value.isEmpty()) onPaste else onClear),
+                Modifier.size(44.dp)
+                    .pressScale(pasteInteraction, 0.92f)
+                    .clip(pasteShape)
+                    .background(scheme.surfaceContainerHighest)
+                    .clickable(
+                        interactionSource = pasteInteraction,
+                        indication = LocalIndication.current,
+                        onClick = if (value.isEmpty()) onPaste else onClear,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (value.isEmpty()) Icons.Filled.ContentPaste else Icons.Filled.Close,
                     contentDescription = if (value.isEmpty()) s.paste else s.close,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp),
+                    tint = scheme.primary, modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(Modifier.width(6.dp))
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(17.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClick = onSubmit),
+                Modifier.size(48.dp)
+                    .pressScale(submitInteraction, 0.92f)
+                    .clip(submitShape)
+                    .background(Brush.linearGradient(listOf(scheme.primary, scheme.secondary)))
+                    .clickable(
+                        interactionSource = submitInteraction,
+                        indication = LocalIndication.current,
+                        onClick = onSubmit,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (isLink) Icons.Filled.Link else Icons.Filled.Search,
                     contentDescription = if (isLink) s.openLink else s.search,
-                    tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp),
+                    tint = scheme.onPrimary, modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -884,6 +977,7 @@ private fun CategoryTabs(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CategoryChip(
     label: String,
@@ -892,37 +986,41 @@ private fun CategoryChip(
     onClick: () -> Unit,
 ) {
     val s = LocalStrings.current
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.heightIn(min = 44.dp)
-            .semantics { role = Role.Tab; this.selected = selected }
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                label, style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (count != null) {
-                Spacer(Modifier.width(6.dp))
+    val scheme = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    s.n(count), style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    label, style = MaterialTheme.typography.labelLargeEmphasized,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                if (count != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        s.n(count), style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-    }
+        },
+        shapes = FilterChipDefaults.shapes(),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = scheme.surfaceContainerHigh,
+            labelColor = scheme.onSurfaceVariant,
+            selectedContainerColor = scheme.primary,
+            selectedLabelColor = scheme.onPrimary,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = scheme.outlineVariant.copy(alpha = 0.5f),
+            selectedBorderColor = Color.Transparent,
+        ),
+        modifier = Modifier.heightIn(min = 44.dp),
+    )
 }
-
 
 @Composable
 private fun TopArtistCard(
@@ -932,13 +1030,21 @@ private fun TopArtistCard(
     onPlayTop: (app.unstream.android.core.Track) -> Unit,
 ) {
     val s = LocalStrings.current
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 28.dp, pressed = 20.dp)
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 3.dp,
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clickable(onClick = onOpen),
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onOpen,
+            ),
     ) {
         Row(
             Modifier.padding(16.dp),

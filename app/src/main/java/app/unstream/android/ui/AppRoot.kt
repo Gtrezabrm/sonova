@@ -7,13 +7,31 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,22 +53,25 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarResult
@@ -72,6 +93,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -390,61 +413,110 @@ private fun AppContent(
     val overlayVisible = showPlayer || showRecognition || showRadio
     val miniVisible = currentTrackId != null && !overlayVisible && !imeVisible
 
+    val topCollection = collectionStack.lastOrNull()
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground,
     ) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ExpressiveBackdrop(Modifier.statusBarsPadding())
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                val topCollection = collectionStack.lastOrNull()
-                when {
-                    topCollection != null -> CollectionScreen(
-                        info = topCollection,
-                        loading = collectionKey(topCollection) in collectionLoadingIds,
-                        loadFailed = collectionKey(topCollection) in collectionFailedIds,
-                        onRetryLoad = { loadCollection(topCollection) },
-                        onBack = { collectionStack.removeAt(collectionStack.lastIndex) },
-                        actions = actions,
-                        currentTrackId = currentTrackId,
-                        isPlaying = isPlaying,
-                    )
-                    tab == 0 -> HomeScreen(
-                        viewModel = homeViewModel, actions = actions,
-                        currentTrackId = currentTrackId,
-                        isPlaying = isPlaying,
-                        sharedInput = sharedInput,
-                        onSharedConsumed = onSharedConsumed,
-                        onOpenRecognition = { showRecognition = true },
-                        onOpenRadio = { showRadio = true },
-                        recognitionSearch = recognitionSearch,
-                        onRecognitionSearchConsumed = { recognitionSearch = null },
-                    )
-                    tab == 1 -> {
-                        val libraryViewModel: LibraryViewModel = viewModel()
-                        LibraryScreen(
-                            viewModel = libraryViewModel, actions = actions,
+                AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        (
+                            fadeIn(tween(240, delayMillis = 30)) +
+                                slideInVertically(tween(320)) { it / 28 } +
+                                scaleIn(tween(320), initialScale = 0.975f)
+                            ) togetherWith (
+                            fadeOut(tween(140)) +
+                                slideOutVertically(tween(200)) { -it / 32 }
+                            )
+                    },
+                    label = "tabs",
+                ) { selectedTab ->
+                    when (selectedTab) {
+                        0 -> HomeScreen(
+                            viewModel = homeViewModel, actions = actions,
+                            currentTrackId = currentTrackId,
+                            isPlaying = isPlaying,
+                            sharedInput = sharedInput,
+                            onSharedConsumed = onSharedConsumed,
+                            onOpenRecognition = { showRecognition = true },
+                            onOpenRadio = { showRadio = true },
+                            recognitionSearch = recognitionSearch,
+                            onRecognitionSearchConsumed = { recognitionSearch = null },
+                        )
+                        1 -> {
+                            val libraryViewModel: LibraryViewModel = viewModel()
+                            LibraryScreen(
+                                viewModel = libraryViewModel, actions = actions,
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                            )
+                        }
+                        2 -> PlaylistsScreen(
+                            viewModel = playlistsViewModel, actions = actions,
                             currentTrackId = currentTrackId,
                             isPlaying = isPlaying,
                         )
-                    }
-                    tab == 2 -> PlaylistsScreen(
-                        viewModel = playlistsViewModel, actions = actions,
-                        currentTrackId = currentTrackId,
-                        isPlaying = isPlaying,
-                    )
-                    tab == 3 -> DownloadsScreen(
-                        viewModel = downloadsViewModel, actions = actions,
-                    )
-                    else -> {
-                        val settingsViewModel: SettingsViewModel = viewModel()
-                        SettingsScreen(
-                            viewModel = settingsViewModel,
-                            onToast = { toast(it) },
-                            onReplayOnboarding = {
-                                prefs.edit().putBoolean("onboarding_done", false).apply()
-                                showOnboarding = true
-                            },
+                        3 -> DownloadsScreen(
+                            viewModel = downloadsViewModel, actions = actions,
                         )
+                        else -> {
+                            val settingsViewModel: SettingsViewModel = viewModel()
+                            SettingsScreen(
+                                viewModel = settingsViewModel,
+                                onToast = { toast(it) },
+                                onReplayOnboarding = {
+                                    prefs.edit().putBoolean("onboarding_done", false).apply()
+                                    showOnboarding = true
+                                },
+                            )
+                        }
+                    }
+                }
+                AnimatedContent(
+                    targetState = topCollection,
+                    transitionSpec = {
+                        val from = initialState
+                        val to = targetState
+                        val sameCollection = from != null && to != null &&
+                            from.id == to.id && from.title == to.title
+                        when {
+                            sameCollection ->
+                                EnterTransition.None togetherWith ExitTransition.None
+                            to == null ->
+                                fadeIn(tween(180)) togetherWith (
+                                    fadeOut(tween(200)) +
+                                        slideOutHorizontally(tween(260)) { it / 5 }
+                                    )
+                            else ->
+                                (
+                                    fadeIn(tween(240)) +
+                                        slideInHorizontally(tween(340)) { it / 5 } +
+                                        scaleIn(tween(340), initialScale = 0.97f)
+                                    ) togetherWith fadeOut(tween(150))
+                        }
+                    },
+                    label = "collection",
+                ) { info ->
+                    if (info != null) {
+                        Surface(
+                            Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            CollectionScreen(
+                                info = info,
+                                loading = collectionKey(info) in collectionLoadingIds,
+                                loadFailed = collectionKey(info) in collectionFailedIds,
+                                onRetryLoad = { loadCollection(info) },
+                                onBack = { collectionStack.removeAt(collectionStack.lastIndex) },
+                                actions = actions,
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                            )
+                        }
                     }
                 }
             }
@@ -468,8 +540,14 @@ private fun AppContent(
 
         AnimatedVisibility(
             visible = showPlayer,
-            enter = slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(),
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                animationSpec = spring(dampingRatio = 1f, stiffness = 520f),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(180)),
         ) {
             Surface(
                 Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -490,8 +568,14 @@ private fun AppContent(
 
         AnimatedVisibility(
             visible = showRecognition,
-            enter = slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(),
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                animationSpec = spring(dampingRatio = 1f, stiffness = 520f),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(180)),
         ) {
             Surface(
                 Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -521,8 +605,14 @@ private fun AppContent(
 
         AnimatedVisibility(
             visible = showRadio,
-            enter = slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it / 3 }) + fadeOut(),
+            enter = slideInVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+                initialOffsetY = { it },
+            ) + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                animationSpec = spring(dampingRatio = 1f, stiffness = 520f),
+                targetOffsetY = { it },
+            ) + fadeOut(tween(180)),
         ) {
             Surface(
                 Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
@@ -674,79 +764,114 @@ private fun AppContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BottomNav(tab: Int, activeDownloads: Int, onSelect: (Int) -> Unit) {
     val s = LocalStrings.current
     val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
     val items = listOf(
         Triple(Icons.Filled.Home to Icons.Outlined.Home, s.home, 0),
         Triple(Icons.Filled.LibraryMusic to Icons.Outlined.LibraryMusic, s.library, 0),
-        Triple(Icons.Filled.QueueMusic to Icons.Outlined.QueueMusic, s.playlists, 0),
+        Triple(
+            Icons.AutoMirrored.Filled.QueueMusic to Icons.AutoMirrored.Outlined.QueueMusic,
+            s.playlists, 0,
+        ),
         Triple(Icons.Filled.Download to Icons.Outlined.Download, s.downloads, activeDownloads),
         Triple(Icons.Filled.Settings to Icons.Outlined.Settings, s.settings, 0),
     )
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            .navigationBarsPadding().padding(bottom = 10.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shadowElevation = 12.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            .navigationBarsPadding().padding(bottom = 6.dp),
+        shape = RoundedCornerShape(26.dp),
+        color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items.forEachIndexed { index, (icons, label, badge) ->
-                val icon = if (tab == index) icons.first else icons.second
                 val selected = tab == index
+                val interaction = remember { MutableInteractionSource() }
+                val shape = rememberPressShape(interaction, rest = 18.dp, pressed = 13.dp)
+                val clear = scheme.surfaceContainerLow.copy(alpha = 0f)
+                val fillStart by animateColorAsState(
+                    targetValue = if (selected) scheme.primary else clear,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "navFillStart",
+                )
+                val fillEnd by animateColorAsState(
+                    targetValue = if (selected) lerp(scheme.primary, scheme.tertiary, 0.5f) else clear,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "navFillEnd",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "navContent",
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "navIconScale",
+                )
                 Column(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
-                        )
+                    modifier = Modifier.weight(1f)
+                        .pressScale(interaction, 0.92f)
+                        .shadow(if (selected) 4.dp else 0.dp, shape, clip = false)
+                        .clip(shape)
+                        .background(Brush.linearGradient(listOf(fillStart, fillEnd)))
                         .semantics { role = Role.Tab; this.selected = selected }
-                        .clickable {
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                        ) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(index)
                         }
-                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(contentAlignment = Alignment.TopEnd) {
+                    Box(
+                        contentAlignment = Alignment.TopEnd,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        },
+                    ) {
                         Icon(
-                            icon, contentDescription = label,
-                            modifier = Modifier.size(23.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (selected) icons.first else icons.second,
+                            contentDescription = label,
+                            modifier = Modifier.size(19.dp),
+                            tint = contentColor,
                         )
                         if (badge > 0) {
                             Box(
                                 Modifier.offset(x = 7.dp, y = (-5).dp)
-                                    .heightIn(min = 18.dp).widthIn(min = 18.dp)
+                                    .heightIn(min = 15.dp).widthIn(min = 15.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 5.dp),
+                                    .background(scheme.tertiary)
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     s.n(if (badge > 99) "99+" else badge.toString()),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = scheme.onTertiary,
                                     maxLines = 1,
                                 )
                             }
                         }
                     }
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
-                        label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label,
+                        style = if (selected) MaterialTheme.typography.labelSmallEmphasized
+                        else MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = contentColor,
                     )
                 }
             }

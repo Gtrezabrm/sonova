@@ -1,5 +1,6 @@
 package app.unstream.android.ui
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,10 +9,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,14 +52,18 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -176,7 +183,7 @@ fun Artwork(
         )
         if (!url.isNullOrBlank()) {
             val request = remember(url, px) {
-                ImageRequest.Builder(context).data(url).size(px).crossfade(false).build()
+                ImageRequest.Builder(context).data(url).size(px).crossfade(true).build()
             }
             AsyncImage(
                 model = request, contentDescription = null,
@@ -291,6 +298,7 @@ fun LiveBadge(modifier: Modifier = Modifier, label: String = LocalStrings.curren
 }
 
 /** Vibrant gradient shortcut card used on the home hero. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DiscoverActionCard(
     icon: ImageVector,
@@ -300,47 +308,50 @@ fun DiscoverActionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     val haptics = LocalHapticFeedback.current
+    val blob = MaterialShapes.Flower.toShape()
     Box(
         modifier = modifier
-            .shadow(10.dp, shape, clip = false)
+            .pressScale(interaction, 0.96f)
+            .shadow(6.dp, shape, clip = false)
             .clip(shape)
             .background(Brush.linearGradient(colors))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
-            .clickable {
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+            ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(16.dp),
+            .padding(12.dp),
     ) {
-        // Decorative light pool in the corner.
+        // Organic MaterialShapes bloom tucked into the corner.
         Box(
-            Modifier.align(Alignment.TopEnd).size(72.dp).clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                    ),
-                ),
+            Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-18).dp).size(96.dp)
+                .graphicsLayer { rotationZ = 18f; alpha = 0.24f }
+                .background(Brush.radialGradient(listOf(Color.White, Color.Transparent)), blob),
         )
         Column(Modifier.fillMaxWidth()) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.20f)),
+                Modifier.size(36.dp).clip(RoundedCornerShape(13.dp))
+                    .background(Color.White.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                title, style = MaterialTheme.typography.titleMedium,
+                title, style = MaterialTheme.typography.titleSmall,
                 color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
                 subtitle, style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.86f),
-                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -367,7 +378,12 @@ fun TrackRow(
     val s = LocalStrings.current
     val haptics = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (compact) 20.dp else 24.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(
+        interaction,
+        rest = if (compact) 20.dp else 24.dp,
+        pressed = if (compact) 14.dp else 17.dp,
+    )
     val fill = if (isCurrent) {
         Brush.horizontalGradient(
             listOf(
@@ -383,12 +399,13 @@ fun TrackRow(
             ),
         )
     }
-    val artworkSize = if (compact) 46.dp else 56.dp
-    val artworkCorner = if (compact) 13.dp else 16.dp
+    val artworkSize = if (compact) 42.dp else 50.dp
+    val artworkCorner = if (compact) 12.dp else 14.dp
     Box(
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = if (compact) 0.dp else 14.dp, vertical = 4.dp)
-            .shadow(if (isCurrent) 8.dp else 1.dp, shape, clip = false)
+            .padding(horizontal = if (compact) 0.dp else 14.dp, vertical = 2.dp)
+            .pressScale(interaction, 0.98f)
+            .shadow(if (isCurrent) 8.dp else 0.dp, shape, clip = false)
             .clip(shape)
             .background(fill)
             .border(
@@ -398,12 +415,14 @@ fun TrackRow(
                 shape,
             )
             .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick?.let {
                     { haptics.performHapticFeedback(HapticFeedbackType.LongPress); it() }
                 },
             )
-            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 9.dp),
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected != null && onSelectChange != null) {
@@ -427,38 +446,39 @@ fun TrackRow(
                     color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (isCurrent && track.isRadio) {
-                        listOfNotNull(track.album, s.artistDisplay(track.artists))
-                            .firstOrNull { it.isNotBlank() } ?: ""
-                    } else {
-                        s.artistDisplay(track.artists)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showSourceBadge && !selectionMode && !track.isLocal) {
-                        SourceBadge(track.source)
-                        Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isCurrent && track.isRadio) {
+                            listOfNotNull(track.album, s.artistDisplay(track.artists))
+                                .firstOrNull { it.isNotBlank() } ?: ""
+                        } else {
+                            s.artistDisplay(track.artists)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (track.isLocal) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            s.onDisk, style = MaterialTheme.typography.labelSmall,
+                            color = scheme.primary, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (track.durationSec != null && track.durationSec > 0) {
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             s.dur(track.durationSec), style = MaterialTheme.typography.labelSmall,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (track.isLocal) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            s.onDisk, style = MaterialTheme.typography.labelSmall,
-                            color = scheme.primary, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                    if (showSourceBadge && !selectionMode && !track.isLocal) {
+                        Spacer(Modifier.width(6.dp))
+                        SourceBadge(track.source)
                     }
                 }
             }
@@ -467,7 +487,7 @@ fun TrackRow(
             } else if (!selectionMode) {
                 if (showDownload && onDownload != null && !track.isLocal && !track.isRadio) {
                     Box(
-                        Modifier.size(42.dp).clip(CircleShape)
+                        Modifier.size(38.dp).clip(CircleShape)
                             .background(scheme.surfaceContainerHighest.copy(alpha = 0.85f))
                             .semantics { role = Role.Button }
                             .clickable {
@@ -516,10 +536,12 @@ fun CollectionCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Box(
-        modifier = modifier.width(156.dp)
-            .shadow(6.dp, shape, clip = false)
+        modifier = modifier.width(140.dp)
+            .pressScale(interaction, 0.96f)
+            .shadow(3.dp, shape, clip = false)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -527,25 +549,32 @@ fun CollectionCard(
                 ),
             )
             .border(1.dp, scheme.outlineVariant.copy(alpha = 0.42f), shape)
-            .clickable(onClick = onClick)
-            .padding(11.dp),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(9.dp),
     ) {
         Column {
-            Artwork(info.artworkUrl, 134.dp, corner = 20.dp, round = round)
-            Spacer(Modifier.height(10.dp))
+            Artwork(info.artworkUrl, 122.dp, corner = 18.dp, round = round)
+            Spacer(Modifier.height(6.dp))
             Text(
                 info.title, style = MaterialTheme.typography.titleSmall,
                 minLines = 1, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
             val s = LocalStrings.current
-            Text(
-                s.subtitleDisplay(info.subtitle, info.kind, info.source),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(8.dp))
+            val subtitle = s.subtitleDisplay(info.subtitle, info.kind, info.source)
+            if (subtitle.isNotBlank() && !subtitle.equals(s.sourceLabel(info.source), ignoreCase = true)) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(5.dp))
             SourceBadge(info.source)
         }
     }
@@ -560,11 +589,13 @@ fun CollectionRow(
 ) {
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Box(
         modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .heightIn(min = 76.dp)
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+            .heightIn(min = 64.dp)
+            .pressScale(interaction, 0.98f)
             .shadow(2.dp, shape, clip = false)
             .clip(shape)
             .background(
@@ -576,14 +607,18 @@ fun CollectionRow(
                 ),
             )
             .border(1.dp, scheme.outlineVariant.copy(alpha = 0.42f), shape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         Row(
-            Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Artwork(
-                info.artworkUrl, 56.dp, corner = 16.dp,
+                info.artworkUrl, 50.dp, corner = 14.dp,
                 round = info.kind == CollectionInfo.Kind.ARTIST,
             )
             Spacer(Modifier.width(13.dp))
@@ -624,18 +659,18 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = nu
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(5.dp).height(22.dp).clip(RoundedCornerShape(3.dp))
+            Modifier.width(5.dp).height(20.dp).clip(RoundedCornerShape(3.dp))
                 .background(
                     Brush.verticalGradient(listOf(scheme.primary, scheme.tertiary)),
                 ),
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            title, style = MaterialTheme.typography.titleLarge,
+            title, style = MaterialTheme.typography.titleLargeEmphasized,
             color = scheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -656,6 +691,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = nu
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmptyState(
     icon: ImageVector,
@@ -666,31 +702,46 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "emptyState")
+    val spin by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(38000, easing = LinearEasing)),
+        label = "emptySpin",
+    )
+    val breathe by transition.animateFloat(
+        initialValue = 0.94f, targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(3200), RepeatMode.Reverse),
+        label = "emptyBreathe",
+    )
+    val bloom = MaterialShapes.Flower.toShape()
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(132.dp).clip(CircleShape)
+                Modifier.size(120.dp)
+                    .graphicsLayer {
+                        rotationZ = spin
+                        scaleX = breathe
+                        scaleY = breathe
+                        alpha = 0.26f
+                    }
                     .background(
-                        Brush.radialGradient(
-                            listOf(
-                                scheme.primary.copy(alpha = 0.22f),
-                                scheme.tertiary.copy(alpha = 0.08f),
-                                Color.Transparent,
-                            ),
+                        Brush.linearGradient(
+                            listOf(scheme.primary, scheme.tertiary, scheme.secondary),
                         ),
+                        bloom,
                     ),
             )
             Box(
-                Modifier.size(102.dp).clip(RoundedCornerShape(34.dp))
-                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.85f))
+                Modifier.size(94.dp).clip(RoundedCornerShape(32.dp))
+                    .background(scheme.surfaceContainerHigh.copy(alpha = 0.72f))
                     .border(
-                        1.dp, scheme.primary.copy(alpha = 0.25f), RoundedCornerShape(34.dp),
+                        1.dp, scheme.primary.copy(alpha = 0.25f), RoundedCornerShape(32.dp),
                     ),
             )
-            SonovaLogo(88.dp)
+            SonovaLogo(80.dp)
             Box(
                 Modifier.align(Alignment.BottomEnd).offsetInBox(0.dp, 0.dp).size(36.dp)
                     .clip(CircleShape)
@@ -700,9 +751,9 @@ fun EmptyState(
                 Icon(icon, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(18.dp))
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Text(
-            title, style = MaterialTheme.typography.titleLarge,
+            title, style = MaterialTheme.typography.titleLargeEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -714,10 +765,17 @@ fun EmptyState(
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = onAction, shape = RoundedCornerShape(18.dp),
+                onClick = onAction,
+                shapes = ButtonDefaults.shapes(
+                    shape = RoundedCornerShape(24.dp),
+                    pressedShape = RoundedCornerShape(14.dp),
+                ),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(actionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    actionLabel, style = MaterialTheme.typography.labelLargeEmphasized,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -790,10 +848,12 @@ fun PrimaryActionButton(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 16.dp)
     Box(
-        modifier = modifier.heightIn(min = 54.dp)
-            .shadow(if (enabled) 8.dp else 0.dp, shape, clip = false)
+        modifier = modifier.heightIn(min = 48.dp)
+            .pressScale(interaction, 0.96f)
+            .shadow(if (enabled) 6.dp else 0.dp, shape, clip = false)
             .clip(shape)
             .background(
                 if (enabled) {
@@ -806,7 +866,12 @@ fun PrimaryActionButton(
                     )
                 },
             )
-            .clickable(enabled = enabled) {
+            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.16f else 0f), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+            ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
             },
         contentAlignment = Alignment.Center,
@@ -822,7 +887,7 @@ fun PrimaryActionButton(
             )
             Spacer(Modifier.width(9.dp))
             Text(
-                label, style = MaterialTheme.typography.labelLarge,
+                label, style = MaterialTheme.typography.labelLargeEmphasized,
                 fontWeight = FontWeight.Bold,
                 color = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -840,9 +905,11 @@ fun TonalActionButton(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 16.dp)
     Box(
-        modifier = modifier.heightIn(min = 54.dp)
+        modifier = modifier.heightIn(min = 48.dp)
+            .pressScale(interaction, 0.96f)
             .shadow(if (enabled) 2.dp else 0.dp, shape, clip = false)
             .clip(shape)
             .background(scheme.surfaceContainerHigh.copy(alpha = 0.94f))
@@ -851,7 +918,12 @@ fun TonalActionButton(
                 scheme.outlineVariant.copy(alpha = 0.5f),
                 shape,
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -866,7 +938,7 @@ fun TonalActionButton(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                label, style = MaterialTheme.typography.labelLargeEmphasized, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) scheme.onSurface
                 else scheme.onSurfaceVariant.copy(alpha = 0.55f),
@@ -883,7 +955,7 @@ fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable () 
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = scheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
     ) {
         Column(
             Modifier.heightIn(max = 660.dp)
@@ -898,7 +970,7 @@ fun SheetScaffold(title: String, onDismiss: () -> Unit, content: @Composable () 
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    title, style = MaterialTheme.typography.titleLarge,
+                    title, style = MaterialTheme.typography.titleLargeEmphasized,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -918,10 +990,12 @@ fun SheetRow(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 22.dp, pressed = 15.dp)
     Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .heightIn(min = 54.dp)
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+            .heightIn(min = 48.dp)
+            .pressScale(interaction, 0.98f)
             .shadow(if (selected) 3.dp else 0.dp, shape, clip = false)
             .clip(shape)
             .background(
@@ -935,7 +1009,11 @@ fun SheetRow(
                 shape,
             )
             .semantics { role = Role.Button }
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1182,15 +1260,18 @@ fun headerBrush(): Brush {
     val background = scheme.background
     val dark = background.luminance() < 0.5f
     return remember(primary, secondary, tertiary, background) {
-        Brush.linearGradient(
+        // Starts at the plain background so the bar above headers and
+        // scrolled content meet the wash without a seam.
+        Brush.verticalGradient(
             colorStops = arrayOf(
-                0.0f to lerp(background, primary, if (dark) 0.26f else 0.20f),
+                0.0f to background,
+                0.07f to lerp(background, primary, if (dark) 0.26f else 0.20f),
                 0.45f to lerp(background, tertiary, if (dark) 0.10f else 0.08f),
                 0.85f to lerp(background, secondary, if (dark) 0.06f else 0.06f),
                 1.0f to background,
             ),
-            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-            end = androidx.compose.ui.geometry.Offset(920f, 1280f),
+            startY = 0f,
+            endY = 1280f,
         )
     }
 }

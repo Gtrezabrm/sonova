@@ -6,12 +6,14 @@ import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.Lyrics
 import app.unstream.android.core.LyricsOutcome
 import app.unstream.android.core.RadioSearchResults
+import app.unstream.android.core.ExplorePlaylists
 import app.unstream.android.core.SearchResults
 import app.unstream.android.core.Source
 import app.unstream.android.core.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -56,6 +58,65 @@ class CatalogRepositoryImpl(
 
     /** Resolved link cache: pasting the same link again is instant. */
     private val resolveCache = LinkedHashMap<String, Pair<Long, CollectionInfo>>(16, 0.75f, true)
+
+    /** Explore cards: embeds are heavy so reuse them for half an hour. */
+    private val exploreLock = Any()
+    private var exploreCache: Pair<Long, ExplorePlaylists>? = null
+
+    private suspend fun spotifySummaries(ids: List<String>): List<CollectionInfo> =
+        coroutineScope {
+            ids.chunked(5).flatMap { chunk ->
+                chunk.map { id ->
+                    async {
+                        try {
+                            spotify.playlistSummary(id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            null
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+        }
+
+    /**
+     * Curated Spotify editorial playlists and charts plus Deezer top
+     * playlists. Individual cards fail soft so one blocked request does
+     * not empty a whole row; an all-empty result is not cached.
+     */
+    suspend fun explorePlaylists(force: Boolean = false): ExplorePlaylists {
+        if (!force) {
+            val cached = synchronized(exploreLock) { exploreCache }
+            if (cached != null && System.currentTimeMillis() - cached.first < EXPLORE_CACHE_TTL_MS) {
+                return cached.second
+            }
+        }
+        return coroutineScope {
+        val official = async { spotifySummaries(EXPLORE_SPOTIFY_OFFICIAL) }
+        val charts = async { spotifySummaries(EXPLORE_SPOTIFY_CHARTS) }
+        val deezerAsync = async {
+            try {
+                deezer.topPlaylists()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                emptyList()
+            }
+        }
+        val data = ExplorePlaylists(
+            spotifyOfficial = official.await(),
+            spotifyCharts = charts.await(),
+            deezerTop = deezerAsync.await(),
+        )
+        if (!data.isEmpty) {
+            synchronized(exploreLock) {
+                exploreCache = System.currentTimeMillis() to data
+            }
+        }
+        data
+        }
+    }
 
     override fun isSupportedUrl(text: String): Boolean = isSupportedCatalogUrl(text)
 
@@ -458,5 +519,27 @@ class CatalogRepositoryImpl(
     private companion object {
         const val SEARCH_CACHE_TTL_MS = 5L * 60L * 1000L
         const val RESOLVE_CACHE_TTL_MS = 10L * 60L * 1000L
+        const val EXPLORE_CACHE_TTL_MS = 30L * 60L * 1000L
+
+        // Public Spotify playlist ids checked against their embed pages.
+        val EXPLORE_SPOTIFY_OFFICIAL = listOf(
+            "37i9dQZF1DXcBWIGoYBM5M", // Today's Top Hits
+            "37i9dQZF1DX0XUsuxWHRQd", // RapCaviar
+            "37i9dQZF1DX1lVhptIYRda", // Hot Country
+            "37i9dQZF1DWXRqgorJj26U", // Rock Classics
+            "37i9dQZF1DX5Ejj0EkURtP", // All Out 2010s
+            "37i9dQZF1DX4WYpdgoIcn6", // Chill Hits
+            "37i9dQZF1DWUa8ZRTfalHk", // Pop Rising
+            "37i9dQZF1DX76Wlfdnj7AP", // Beast Mode
+            "37i9dQZF1DX4JAvHpjipBk", // New Music Friday
+            "37i9dQZF1DX10zKzsJ2jva", // Viva Latino
+        )
+        val EXPLORE_SPOTIFY_CHARTS = listOf(
+            "37i9dQZEVXbMDoHDwVN2tF", // Top 50 Global
+            "37i9dQZEVXbLp5XoPON0wI", // Top 50 USA
+            "37i9dQZEVXbLnolsZ8PSNw", // Top 50 UK
+            "37i9dQZEVXbMXbN3EUUhlg", // Top 50 Brazil
+            "37i9dQZEVXbJiZcmkrIHGU", // Top 50 Germany
+        )
     }
 }

@@ -1,7 +1,10 @@
 package app.unstream.android.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -163,29 +165,39 @@ fun LibraryScreen(
     val recentTracks = remember(stats, byId) { fresh(statsStore.recentlyPlayed) }
     val mostTracks = remember(stats, byId) { fresh(statsStore.mostPlayed) }
 
-    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 16.dp),
-            ) {
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom()
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 10.dp),
+                ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(s.library, style = MaterialTheme.typography.headlineLarge)
+                        Text(s.library, style = MaterialTheme.typography.headlineLargeEmphasized)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             s.trackCount(tracks.size), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val refreshInteraction = remember { MutableInteractionSource() }
+                    val refreshShape = rememberPressShape(refreshInteraction, rest = 23.dp, pressed = 16.dp)
                     Box(
-                        Modifier.size(46.dp).clip(CircleShape)
+                        Modifier.size(46.dp)
+                            .pressScale(refreshInteraction, 0.9f)
+                            .clip(refreshShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(enabled = !scanning) { viewModel.refresh() },
+                            .clickable(
+                                interactionSource = refreshInteraction,
+                                indication = LocalIndication.current,
+                                enabled = !scanning,
+                            ) { viewModel.refresh() },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (scanning) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            WavyCircularProgress(size = 24.dp)
                         } else {
                             Icon(Icons.Filled.Refresh, contentDescription = s.refresh)
                         }
@@ -194,7 +206,7 @@ fun LibraryScreen(
                 if (scanState.isScanning) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        WavyCircularProgress(size = 22.dp)
                         Spacer(Modifier.width(10.dp))
                         Text(
                             s.scanningLibrary + " " + s.n(scanState.foundCount) + " " + s.foundSoFar,
@@ -259,7 +271,13 @@ fun LibraryScreen(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    ),
+                ) {
                     Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Filled.Search, contentDescription = null,
@@ -301,6 +319,7 @@ fun LibraryScreen(
                         s.playAll, Icons.Filled.PlayArrow, Modifier.fillMaxWidth(),
                         enabled = filtered.isNotEmpty(),
                     ) { actions.play(filtered, 0) }
+                }
                 }
             }
         }
@@ -481,21 +500,37 @@ fun LibraryScreen(
 
 @Composable
 fun PillTab(label: String, selected: Boolean, tonal: Boolean = false, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 16.dp)
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = shape,
         color = when {
-            selected && !tonal -> MaterialTheme.colorScheme.primary
-            selected -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            selected && !tonal -> scheme.primary
+            selected -> scheme.primaryContainer
+            else -> scheme.surfaceContainerHigh
         },
-        modifier = Modifier.heightIn(min = 44.dp).clickable(onClick = onClick),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) Color.Transparent else scheme.outlineVariant.copy(alpha = 0.45f),
+        ),
+        modifier = Modifier.heightIn(min = 44.dp)
+            .pressScale(interaction, 0.94f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
     ) {
         Text(
-            label, style = MaterialTheme.typography.labelLarge,
+            label,
+            style = if (selected) MaterialTheme.typography.labelLargeEmphasized
+            else MaterialTheme.typography.labelLarge,
             color = when {
-                selected && !tonal -> MaterialTheme.colorScheme.onPrimary
-                selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                selected && !tonal -> scheme.onPrimary
+                selected -> scheme.onPrimaryContainer
+                else -> scheme.onSurfaceVariant
             },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -513,17 +548,29 @@ private fun GroupRow(
     onClick: () -> Unit,
 ) {
     val s = LocalStrings.current
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 22.dp, pressed = 15.dp)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        ),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(artworkUrl, 54.dp, corner = 14.dp, round = round)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    title, style = MaterialTheme.typography.titleSmall,
+                    title, style = MaterialTheme.typography.titleSmallEmphasized,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
@@ -594,12 +641,18 @@ private fun TrackCardRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         itemsIndexed(rowTracks, key = { index, track -> "card-$index-" + track.id }) { index, track ->
+            val interaction = remember { MutableInteractionSource() }
             Column(
-                Modifier.width(118.dp).clip(RoundedCornerShape(18.dp))
-                    .clickable { actions.play(rowTracks, index) }
+                Modifier.width(120.dp)
+                    .pressScale(interaction, 0.95f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                    ) { actions.play(rowTracks, index) }
                     .padding(4.dp),
             ) {
-                Artwork(track.artworkUrl, 110.dp, corner = 16.dp)
+                Artwork(track.artworkUrl, 112.dp, corner = 18.dp)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     track.title,

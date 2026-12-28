@@ -1,7 +1,10 @@
 package app.unstream.android.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +42,8 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,10 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.unstream.android.core.CollectionInfo
 import app.unstream.android.core.Playlist
 import app.unstream.android.core.Track
 
@@ -96,19 +109,69 @@ private fun PlaylistList(
     val s = LocalStrings.current
     var creating by remember { mutableStateOf(false) }
     val libraryTracks by viewModel.libraryTracks.collectAsStateWithLifecycle()
+    val explore by viewModel.explore.collectAsStateWithLifecycle()
 
-    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LaunchedEffect(Unit) { viewModel.loadExplore() }
+
+    LazyColumn(state = viewModel.listState, modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 16.dp),
-            ) {
-                Text(s.playlists, style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(14.dp))
-                PrimaryActionButton(s.newPlaylist, Icons.Filled.Add, Modifier.fillMaxWidth()) {
-                    creating = true
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom()
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 10.dp),
+                ) {
+                    Text(s.playlists, style = MaterialTheme.typography.headlineLargeEmphasized)
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryActionButton(s.newPlaylist, Icons.Filled.Add, Modifier.fillMaxWidth()) {
+                        creating = true
+                    }
                 }
             }
+        }
+        item(key = "exploreHeader") {
+            Column {
+                SectionHeader(s.explorePlaylists)
+                Text(
+                    s.exploreSubtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp),
+                )
+            }
+        }
+        if (explore.loading && !explore.hasContent) {
+            item(key = "exploreLoading") {
+                ExploreStatus(loading = true, message = s.exploreLoading, onRetry = null)
+            }
+        } else if (explore.failed && !explore.hasContent) {
+            item(key = "exploreFailed") {
+                ExploreStatus(
+                    loading = false, message = s.exploreLoadFailed,
+                    onRetry = { viewModel.loadExplore(force = true) },
+                )
+            }
+        }
+        if (explore.official.isNotEmpty()) {
+            item(key = "exploreOfficial") {
+                ExploreRow(s.spotifyOfficial, explore.official, actions)
+            }
+        }
+        if (explore.charts.isNotEmpty()) {
+            item(key = "exploreCharts") {
+                ExploreRow(s.spotifyCharts, explore.charts, actions)
+            }
+        }
+        if (explore.deezer.isNotEmpty()) {
+            item(key = "exploreDeezer") {
+                ExploreRow(s.deezerTop, explore.deezer, actions)
+            }
+        }
+        item(key = "yourHeader") {
+            SectionHeader(
+                s.yourPlaylists,
+                count = playlists.size.takeIf { it > 0 },
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
         if (playlists.isEmpty()) {
             item(key = "empty") {
@@ -142,6 +205,63 @@ private fun PlaylistList(
 }
 
 @Composable
+private fun ExploreRow(title: String, items: List<CollectionInfo>, actions: UiActions) {
+    Column {
+        Text(
+            title, style = MaterialTheme.typography.titleMediumEmphasized,
+            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(items, key = { it.source.name + "|" + it.id }) { info ->
+                CollectionCard(info) { actions.openCollection(info) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreStatus(loading: Boolean, message: String, onRetry: (() -> Unit)?) {
+    val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, scheme.outlineVariant.copy(alpha = 0.4f),
+        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (loading) {
+                WavyCircularProgress(size = 26.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                message, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRetry != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    s.tryAgain, style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onRetry)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlaylistRow(
     playlist: Playlist,
     tracks: List<Track>,
@@ -149,35 +269,66 @@ private fun PlaylistRow(
     onClick: () -> Unit,
 ) {
     val s = LocalStrings.current
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 26.dp, pressed = 19.dp)
+    val playInteraction = remember { MutableInteractionSource() }
+    val playShape = rememberPressShape(playInteraction, rest = 22.dp, pressed = 15.dp)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            .pressScale(interaction, 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
+        shape = shape,
+        color = scheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, scheme.outlineVariant.copy(alpha = 0.4f),
+        ),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverMosaic(tracks.mapNotNull { it.artworkUrl }.distinct().take(4))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    playlist.name, style = MaterialTheme.typography.titleMedium,
+                    playlist.name, style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     s.trackCount(tracks.size), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
             }
             Box(
-                Modifier.size(44.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable(enabled = tracks.isNotEmpty(), onClick = onPlay),
+                Modifier.size(46.dp)
+                    .pressScale(playInteraction, 0.9f)
+                    .shadow(if (tracks.isNotEmpty()) 4.dp else 0.dp, playShape, clip = false)
+                    .clip(playShape)
+                    .background(
+                        if (tracks.isNotEmpty()) {
+                            Brush.linearGradient(
+                                listOf(scheme.primaryContainer, lerp(scheme.primaryContainer, scheme.secondaryContainer, 0.5f)),
+                            )
+                        } else {
+                            Brush.linearGradient(listOf(scheme.surfaceContainerHighest, scheme.surfaceContainerHighest))
+                        },
+                    )
+                    .clickable(
+                        interactionSource = playInteraction,
+                        indication = LocalIndication.current,
+                        enabled = tracks.isNotEmpty(),
+                        onClick = onPlay,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.PlayArrow, contentDescription = s.play,
-                    tint = if (tracks.isNotEmpty()) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = if (tracks.isNotEmpty()) scheme.primary
+                    else scheme.onSurfaceVariant.copy(alpha = 0.4f),
                 )
             }
         }
@@ -187,7 +338,7 @@ private fun PlaylistRow(
 @Composable
 private fun CoverMosaic(covers: List<String>) {
     Box(
-        Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
+        Modifier.size(68.dp).clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         when {
@@ -197,15 +348,15 @@ private fun CoverMosaic(covers: List<String>) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            covers.size == 1 -> Artwork(covers[0], 64.dp, corner = 18.dp)
+            covers.size == 1 -> Artwork(covers[0], 68.dp, corner = 20.dp)
             else -> Column {
                 Row {
-                    Artwork(covers[0], 32.dp, corner = 0.dp)
-                    Artwork(covers.getOrNull(1), 32.dp, corner = 0.dp)
+                    Artwork(covers[0], 34.dp, corner = 0.dp)
+                    Artwork(covers.getOrNull(1), 34.dp, corner = 0.dp)
                 }
                 Row {
-                    Artwork(covers.getOrNull(2), 32.dp, corner = 0.dp)
-                    Artwork(covers.getOrNull(3), 32.dp, corner = 0.dp)
+                    Artwork(covers.getOrNull(2), 34.dp, corner = 0.dp)
+                    Artwork(covers.getOrNull(3), 34.dp, corner = 0.dp)
                 }
             }
         }
@@ -233,17 +384,27 @@ private fun PlaylistDetail(
 
     BackHandler { onBack() }
 
-    LazyColumn(state = viewModel.detailListState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(state = viewModel.detailListState, modifier = modifier.fillMaxSize().background(headerBrush()), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "header") {
-            Column(
-                Modifier.fillMaxWidth().background(headerBrush())
-                    .padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 18.dp),
-            ) {
+            Box(Modifier.fillMaxWidth()) {
+                ScreenHeaderBloom(0.85f)
+                Column(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 12.dp),
+                ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val backInteraction = remember { MutableInteractionSource() }
+                    val backShape = rememberPressShape(backInteraction, rest = 22.dp, pressed = 15.dp)
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape)
+                        Modifier.size(44.dp)
+                            .pressScale(backInteraction, 0.9f)
+                            .clip(backShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(onClick = onBack),
+                            .clickable(
+                                interactionSource = backInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onBack,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back) }
                     Spacer(Modifier.weight(1f))
@@ -251,13 +412,13 @@ private fun PlaylistDetail(
                     Spacer(Modifier.width(8.dp))
                     HeaderIconButton(Icons.Filled.Delete, s.delete) { deleting = true }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CoverMosaic(tracks.mapNotNull { it.artworkUrl }.distinct().take(4))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            playlist.name, style = MaterialTheme.typography.headlineMedium,
+                            playlist.name, style = MaterialTheme.typography.headlineMediumEmphasized,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(5.dp))
@@ -267,8 +428,8 @@ private fun PlaylistDetail(
                         )
                     }
                 }
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryActionButton(
                         s.playAll, Icons.Filled.PlayArrow, Modifier.weight(1f),
                         enabled = tracks.isNotEmpty(),
@@ -278,20 +439,18 @@ private fun PlaylistDetail(
                         enabled = tracks.isNotEmpty(),
                     ) { actions.play(tracks.shuffled(), 0) }
                 }
-                Spacer(Modifier.height(10.dp))
-                // Full width rows: half width labels clip at 360dp.
-                TonalActionButton(s.addFromLibrary, Icons.Filled.Add, Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlaylistToolButton(Icons.Filled.Add, s.addFromLibrary, Modifier.weight(1f), enabled = true) {
                     picking = true
                 }
-                Spacer(Modifier.height(10.dp))
-                TonalActionButton(
-                    s.downloadPlaylist, Icons.Filled.Download, Modifier.fillMaxWidth(),
+                PlaylistToolButton(
+                    Icons.Filled.Download, s.downloadPlaylist, Modifier.weight(1f),
                     enabled = tracks.any { !it.isLocal },
                 ) { actions.download(tracks.filter { !it.isLocal }) }
-                Spacer(Modifier.height(10.dp))
                 val exportContext = androidx.compose.ui.platform.LocalContext.current
-                TonalActionButton(
-                    s.sharePlaylist, Icons.Filled.Share, Modifier.fillMaxWidth(),
+                PlaylistToolButton(
+                    Icons.Filled.Share, s.sharePlaylist, Modifier.weight(1f),
                     enabled = tracks.isNotEmpty(),
                 ) {
                     // M3U export through the share sheet: plain text,
@@ -323,6 +482,8 @@ private fun PlaylistDetail(
                             android.content.Intent.createChooser(intent, s.sharePlaylist),
                         )
                     }
+                }
+                }
                 }
             }
         }
@@ -471,10 +632,18 @@ private fun HeaderIconButton(
     description: String,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 22.dp, pressed = 15.dp)
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
+        Modifier.size(44.dp)
+            .pressScale(interaction, 0.9f)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = description) }
 }
@@ -486,15 +655,72 @@ private fun SmallIconButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 22.dp, pressed = 15.dp)
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(44.dp)
+            .pressScale(interaction, 0.9f)
+            .clip(shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon, contentDescription = description, modifier = Modifier.size(20.dp),
             tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
             else MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+/** Compact playlist action: icon over a two-line label, fits three across. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlaylistToolButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 20.dp, pressed = 14.dp)
+    Column(
+        modifier = modifier.heightIn(min = 58.dp)
+            .pressScale(interaction, 0.95f)
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh.copy(alpha = if (enabled) 0.94f else 0.5f))
+            .border(
+                1.dp,
+                scheme.outlineVariant.copy(alpha = 0.5f),
+                shape,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick,
+            )
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            icon, contentDescription = null, modifier = Modifier.size(19.dp),
+            tint = if (enabled) scheme.primary else scheme.outline,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (enabled) scheme.onSurface else scheme.outline,
+            textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -514,7 +740,12 @@ fun NameDialog(
         existingNames.any { it.equals(name.trim(), ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Text(
+                title, style = MaterialTheme.typography.titleLargeEmphasized,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(200) },
@@ -537,6 +768,6 @@ fun NameDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(32.dp),
     )
 }

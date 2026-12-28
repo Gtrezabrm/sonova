@@ -53,6 +53,18 @@ data class CollectionInfo(
     val relatedArtists: List<CollectionInfo> = emptyList(),
 ) { enum class Kind { ALBUM, PLAYLIST, ARTIST } }
 
+/** Curated official playlists for the Explore section. Tracks are loaded
+ *  when a card is opened, so these only carry card metadata. */
+@Immutable
+data class ExplorePlaylists(
+    val spotifyOfficial: List<CollectionInfo> = emptyList(),
+    val spotifyCharts: List<CollectionInfo> = emptyList(),
+    val deezerTop: List<CollectionInfo> = emptyList(),
+) {
+    val isEmpty: Boolean
+        get() = spotifyOfficial.isEmpty() && spotifyCharts.isEmpty() && deezerTop.isEmpty()
+}
+
 @Immutable
 data class SearchResults(
     val tracks: List<Track> = emptyList(),

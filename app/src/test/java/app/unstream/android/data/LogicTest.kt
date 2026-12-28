@@ -392,4 +392,58 @@ class LogicTest {
         assertTrue(isBotCheck("ERROR: LOGIN_REQUIRED"))
         assertFalse(isBotCheck("network down"))
     }
+    // Preview / teaser detection ------------------------------------------------
+
+    @Test
+    fun previewLengthsAreRejectedAsSongs() {
+        // A 30 second preview is never a full track, with or without a
+        // known catalog duration.
+        assertTrue(isPreviewSizedLength(30, null))
+        assertTrue(isPreviewSizedLength(30, 200))
+        assertTrue(isPreviewSizedLength(29, 181))
+        // A 60 second cut of a 4 minute song is still a snippet.
+        assertTrue(isPreviewSizedLength(60, 240))
+        // Real songs pass.
+        assertFalse(isPreviewSizedLength(200, 200))
+        assertFalse(isPreviewSizedLength(181, 179))
+        // Short-form real audio is not judged without a target length.
+        assertFalse(isPreviewSizedLength(90, null))
+    }
+
+    @Test
+    fun matchGateRejectsTeasers() {
+        val rejected = matchRejectionReason(
+            catalogTitle = "Time Will Tell",
+            catalogArtists = listOf("Poppy"),
+            targetSec = null,
+            candidateTitle = "Time Will Tell",
+            candidateArtist = "Poppy",
+            candidateDurationSec = 30,
+        )
+        assertTrue(rejected != null && rejected.contains("preview"))
+        val ok = matchRejectionReason(
+            catalogTitle = "Time Will Tell",
+            catalogArtists = listOf("Poppy"),
+            targetSec = 200,
+            candidateTitle = "Time Will Tell",
+            candidateArtist = "Poppy",
+            candidateDurationSec = 201,
+        )
+        assertNull(ok)
+    }
+
+    @Test
+    fun truncatedAudioComparesRealLength() {
+        // 30s of a 3 minute song, 60s of a 4 minute song: truncated.
+        assertTrue(isTruncatedAudio(30, 180))
+        assertTrue(isTruncatedAudio(60, 240))
+        // A genuinely short catalog item is not a truncation.
+        assertFalse(isTruncatedAudio(40, 45))
+        // Normal files near their length pass.
+        assertFalse(isTruncatedAudio(178, 181))
+        // Unknown values never trigger a false rejection.
+        assertFalse(isTruncatedAudio(null, 200))
+        assertFalse(isTruncatedAudio(200, null))
+    }
+
 }

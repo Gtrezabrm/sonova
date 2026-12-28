@@ -51,16 +51,6 @@ internal fun Track.playbackUri(): Uri {
         .appendQueryParameter("t", title)
         .appendQueryParameter("ar", artists.joinToString("\n"))
         .appendQueryParameter("d", (durationSec ?: -1).toString())
-        .apply {
-            // Signed preview URLs are short-lived and only live in this
-            // process's MediaItem. They are never persisted with the queue.
-            previewUrl?.trim()
-                ?.takeIf {
-                    it.startsWith("https://", ignoreCase = true) ||
-                        it.startsWith("http://", ignoreCase = true)
-                }
-                ?.let { appendQueryParameter("p", it) }
-        }
         .build()
 }
 

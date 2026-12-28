@@ -255,6 +255,24 @@ class DeezerProvider(private val http: HttpClient) {
         }
     }
 
+    /** Deezer top playlists as card metadata only; tracks load on open. */
+    suspend fun topPlaylists(limit: Int = 24): List<CollectionInfo> =
+        get("/chart/0/playlists", mapOf("limit" to limit.coerceIn(1, 50).toString()))
+            .arr("data")?.objects().orEmpty()
+            .mapNotNull { row ->
+                val id = row.l("id") ?: return@mapNotNull null
+                CollectionInfo(
+                    id = "deezer:playlist:$id",
+                    title = row.s("title") ?: return@mapNotNull null,
+                    subtitle = row.obj("user")?.s("name"),
+                    artworkUrl = row.s("picture_big") ?: row.s("picture_medium"),
+                    source = Source.DEEZER,
+                    sourceUrl = "https://www.deezer.com/playlist/$id",
+                    kind = CollectionInfo.Kind.PLAYLIST,
+                    trackCount = row.i("nb_tracks")?.takeIf { it > 0 },
+                )
+            }
+
     /** Global chart: trending tracks, albums and artists. */
     suspend fun chart(): List<SearchItem> = coroutineScope {
         val tracks = async {
@@ -1023,11 +1041,12 @@ class SoundCloudProvider(context: Context, private val http: HttpClient) {
 // ---------------------------------------------------------------------------
 
 class SpotifyProvider(private val http: HttpClient) {
-    suspend fun resolve(kind: String, id: String): CollectionInfo {
+    private suspend fun embedEntity(kind: String, id: String, timeoutSec: Long = 15): JSONObject {
         val result = try {
             http.get(
                 "https://open.spotify.com/embed/$kind/$id",
                 mapOf("User-Agent" to BROWSER_UA),
+                timeoutSec = timeoutSec,
             )
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -1046,12 +1065,38 @@ class SpotifyProvider(private val http: HttpClient) {
             RegexOption.DOT_MATCHES_ALL,
         ).find(result.body)
             ?: throw ProviderException("other: Spotify embed layout changed, no data found")
-        val entity = try {
+        return try {
             JSONObject(match.groupValues[1])
                 .obj("props")?.obj("pageProps")?.obj("state")?.obj("data")?.obj("entity")
         } catch (e: Exception) {
             null
         } ?: throw ProviderException("other: Spotify embed layout changed, no entity found")
+    }
+
+    /**
+     * Card metadata from the public embed page, without expanding the
+     * track list or pathfinder pages. Used by Explore playlists.
+     */
+    suspend fun playlistSummary(id: String): CollectionInfo {
+        val entity = embedEntity("playlist", id, timeoutSec = 8)
+        val name = entity.s("name") ?: entity.s("title") ?: ""
+        if (name.isBlank()) {
+            throw ProviderException("other: Spotify embed listed no playlist name")
+        }
+        return CollectionInfo(
+            id = "spotify:playlist:$id",
+            title = name,
+            subtitle = entity.s("subtitle"),
+            artworkUrl = coverFrom(entity),
+            source = Source.SPOTIFY,
+            sourceUrl = "https://open.spotify.com/playlist/$id",
+            kind = CollectionInfo.Kind.PLAYLIST,
+            trackCount = entity.arr("trackList")?.length()?.takeIf { it > 0 },
+        )
+    }
+
+    suspend fun resolve(kind: String, id: String): CollectionInfo {
+        val entity = embedEntity(kind, id)
 
         val name = entity.s("name") ?: entity.s("title") ?: ""
         val cover = coverFrom(entity)

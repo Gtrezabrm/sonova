@@ -18,9 +18,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,12 +55,15 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +80,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -191,6 +197,7 @@ fun RecognitionScreen(
         modifier = modifier.fillMaxSize()
             .background(headerBrush()),
     ) {
+        ScreenHeaderBloom(0.8f)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .statusBarsPadding().navigationBarsPadding()
@@ -426,12 +433,20 @@ private fun RecognitionTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val scheme = MaterialTheme.colorScheme
+        val closeInteraction = remember { MutableInteractionSource() }
+        val closeShape = rememberPressShape(closeInteraction, rest = 22.dp, pressed = 15.dp)
         Box(
-            Modifier.size(44.dp).clip(CircleShape)
+            Modifier.size(44.dp)
+                .pressScale(closeInteraction, 0.9f)
+                .clip(closeShape)
                 .background(scheme.surfaceContainerHigh.copy(alpha = 0.9f))
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), CircleShape)
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), closeShape)
                 .semantics { role = Role.Button }
-                .clickable(onClick = onClose),
+                .clickable(
+                    interactionSource = closeInteraction,
+                    indication = LocalIndication.current,
+                    onClick = onClose,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -442,7 +457,7 @@ private fun RecognitionTopBar(
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                title, style = MaterialTheme.typography.titleLarge,
+                title, style = MaterialTheme.typography.titleLargeEmphasized,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -466,7 +481,7 @@ private fun MicHero(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            title, style = MaterialTheme.typography.headlineMedium,
+            title, style = MaterialTheme.typography.headlineMediumEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -612,22 +627,9 @@ private fun MicOrb(
             }
         }
         if (analyzing) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(248.dp),
-                color = scheme.tertiary,
-                trackColor = Color.Transparent,
-                strokeWidth = 4.dp,
-                strokeCap = StrokeCap.Round,
-            )
+            WavyRing(color = scheme.tertiary)
         } else if (listening) {
-            CircularProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier.size(248.dp),
-                color = scheme.primary,
-                trackColor = Color.Transparent,
-                strokeWidth = 4.dp,
-                strokeCap = StrokeCap.Round,
-            )
+            WavyRing(color = scheme.primary, progress = { progress.coerceIn(0f, 1f) })
         }
         Icon(
             imageVector = if (analyzing) Icons.Filled.GraphicEq else Icons.Filled.Mic,
@@ -760,6 +762,7 @@ private fun FoundResult(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OutcomeMessage(
     icon: ImageVector,
@@ -771,13 +774,23 @@ private fun OutcomeMessage(
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val spin = rememberInfiniteTransition(label = "outcomeBloom")
+        val angle by spin.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(42000, easing = LinearEasing)),
+            label = "outcomeBloomSpin",
+        )
+        val bloom = MaterialShapes.Flower.toShape()
         Box(contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(124.dp).clip(CircleShape).background(
-                    Brush.radialGradient(
-                        listOf(scheme.tertiary.copy(alpha = 0.24f), Color.Transparent),
+                Modifier.size(132.dp)
+                    .graphicsLayer { rotationZ = angle; alpha = 0.22f }
+                    .background(
+                        Brush.linearGradient(
+                            listOf(scheme.primary, scheme.tertiary, scheme.secondary),
+                        ),
+                        bloom,
                     ),
-                ),
             )
             Box(
                 Modifier.size(88.dp).clip(RoundedCornerShape(30.dp))
@@ -796,7 +809,7 @@ private fun OutcomeMessage(
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            title, style = MaterialTheme.typography.titleLarge,
+            title, style = MaterialTheme.typography.titleLargeEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -844,7 +857,7 @@ private fun PermissionCard(
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            s.micPermissionTitle, style = MaterialTheme.typography.titleLarge,
+            s.micPermissionTitle, style = MaterialTheme.typography.titleLargeEmphasized,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -878,9 +891,11 @@ private fun HistoryRow(
 ) {
     val s = LocalStrings.current
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(22.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val shape = rememberPressShape(interaction, rest = 24.dp, pressed = 17.dp)
     Row(
         Modifier.fillMaxWidth()
+            .pressScale(interaction, 0.97f)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -891,7 +906,11 @@ private fun HistoryRow(
                 ),
             )
             .border(1.dp, scheme.outlineVariant.copy(alpha = 0.42f), shape)
-            .clickable(onClick = onPlay)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onPlay,
+            )
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -899,7 +918,7 @@ private fun HistoryRow(
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                match.title, style = MaterialTheme.typography.titleSmall,
+                match.title, style = MaterialTheme.typography.titleSmallEmphasized,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -922,5 +941,25 @@ private fun HistoryRow(
                 tint = scheme.primary, modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+/** Wavy circular ring for the mic orb's listening and analyzing states. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WavyRing(color: Color, progress: (() -> Float)? = null) {
+    if (progress != null) {
+        CircularWavyProgressIndicator(
+            progress = progress,
+            modifier = Modifier.size(248.dp),
+            color = color,
+            trackColor = Color.Transparent,
+        )
+    } else {
+        CircularWavyProgressIndicator(
+            modifier = Modifier.size(248.dp),
+            color = color,
+            trackColor = Color.Transparent,
+        )
     }
 }
