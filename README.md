@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/sudoRmMyLife/sonova/releases/latest"><img src="https://img.shields.io/github/v/release/sudoRmMyLife/sonova?style=for-the-badge&color=7c3aed" alt="Latest release"></a>
+  <a href="https://github.com/sudoRmMyLife/sonova/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FsudoRmMyLife%2Fsonova%2Fmain%2F.github%2Fbadges%2Fdownloads.json&style=for-the-badge" alt="Downloads"></a>
   <a href="https://github.com/sudoRmMyLife/sonova/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sudoRmMyLife/sonova/ci.yml?style=for-the-badge&label=CI" alt="CI"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3ddc84?style=for-the-badge&logo=android" alt="Android 8.0+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="MIT license"></a>
