@@ -1,0 +1,41 @@
+name: Download counter
+
+# Twice a day. GitHub schedules run in UTC, so 04:17 and 16:17 UTC are
+# 07:47 and 19:47 in Tehran. The job sums the download count of every
+# release asset and commits the badge file only when the total changed.
+# Pushes made with GITHUB_TOKEN do not trigger the CI workflow.
+on:
+  schedule:
+    - cron: "17 4,16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-counter
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update download count
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/update_download_count.py
+
+      - name: Commit if the total changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/badges/downloads.json
+          if git diff --cached --quiet; then
+            echo "Download total unchanged, nothing to commit."
+            exit 0
+          fi
+          total=$(python3 -c "import json; print(json.load(open('.github/badges/downloads.json'))['message'])")
+          git commit -m "Update download count: $total"
+          git push
