@@ -27,7 +27,7 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
       - name: Build APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --no-build-cache --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: sonova-test-apk
