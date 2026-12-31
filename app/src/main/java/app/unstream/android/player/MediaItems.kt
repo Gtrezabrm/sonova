@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import app.unstream.android.data.EmbeddedArt
 import app.unstream.android.core.Source
 import app.unstream.android.core.Track
 import java.io.File
@@ -70,7 +71,8 @@ internal fun Track.toMediaItem(resolvedUrl: String? = null): MediaItem {
         title = title.ifBlank { "Unknown" },
         artists = artists.filter { it.isNotBlank() }.ifEmpty { listOf("") },
         artworkUrl = artworkUrl?.takeIf {
-            it.startsWith("http://") || it.startsWith("https://")
+            it.startsWith("http://") || it.startsWith("https://") ||
+                it.startsWith("${EmbeddedArt.SCHEME}:")
         },
         sourceUrl = sourceUrl?.takeIf { it.isNotBlank() },
     )
@@ -92,7 +94,11 @@ private fun Track.toMediaItemInternal(resolvedUrl: String?): MediaItem {
         .setTitle(title)
         .setArtist(artistLine.takeIf { it.isNotBlank() })
         .setAlbumTitle(album)
-        .setArtworkUri(artworkUrl?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
+        .setArtworkUri(
+            artworkUrl
+                ?.takeIf { it.isNotBlank() && !it.startsWith("${EmbeddedArt.SCHEME}:") }
+                ?.let { Uri.parse(it) },
+        )
         .setIsPlayable(true)
         .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
         .setExtras(extras)

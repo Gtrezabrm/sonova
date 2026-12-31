@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import app.unstream.android.data.EmbeddedArt
 import app.unstream.android.core.PlaybackProgress
 import app.unstream.android.core.PlayerController
 import app.unstream.android.core.Source
@@ -698,7 +699,8 @@ class PlayerControllerImpl(context: Context) : PlayerController {
                 artists = track.artists.filter { it.isNotBlank() }
                     .ifEmpty { listOf("") },
                 artworkUrl = track.artworkUrl?.takeIf {
-                    it.startsWith("http://") || it.startsWith("https://")
+                    it.startsWith("http://") || it.startsWith("https://") ||
+                        it.startsWith("${EmbeddedArt.SCHEME}:")
                 },
                 sourceUrl = track.sourceUrl?.takeIf { it.isNotBlank() },
             )

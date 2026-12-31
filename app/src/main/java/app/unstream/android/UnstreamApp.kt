@@ -10,6 +10,7 @@ import coil.memory.MemoryCache
 import app.unstream.android.data.AppGraph
 import app.unstream.android.data.CrashLog
 import app.unstream.android.player.AudioEffects
+import app.unstream.android.ui.EmbeddedArtFetcher
 
 class UnstreamApp : Application(), ImageLoaderFactory {
 
@@ -31,6 +32,7 @@ class UnstreamApp : Application(), ImageLoaderFactory {
             getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val lowRam = activityManager?.isLowRamDevice == true
         return ImageLoader.Builder(this)
+            .components { add(EmbeddedArtFetcher.Factory()) }
             .memoryCache {
                 val builder = MemoryCache.Builder(this)
                 if (lowRam) builder.maxSizeBytes(24 * 1024 * 1024)

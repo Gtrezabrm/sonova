@@ -380,7 +380,9 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
             localUri = match.localUri,
             localPath = match.localPath,
             durationSec = snapshot.durationSec ?: match.durationSec,
-            artworkUrl = snapshot.artworkUrl ?: match.artworkUrl,
+            artworkUrl = snapshot.artworkUrl
+                ?.takeUnless { EmbeddedArt.isLegacy(it) }
+                ?: match.artworkUrl,
         )
     }
 
@@ -618,7 +620,9 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
                     localPath = file.localPath ?: entity.localPath,
                     fileName = file.fileName ?: entity.fileName,
                     durationSec = file.durationSec ?: entity.durationSec,
-                    artworkUrl = entity.artworkUrl ?: file.artworkUrl,
+                    artworkUrl = entity.artworkUrl
+                        ?.takeUnless { EmbeddedArt.isLegacy(it) }
+                        ?: file.artworkUrl,
                     sizeBytes = file.sizeBytes,
                 )
                 if (merged != entity) upserts[entity.id] = merged
@@ -915,11 +919,7 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
                             artists = listOf(artist),
                             album = text(albumCol)?.takeIf { it != "<unknown>" },
                             durationSec = (durationMs / 1000).toInt().takeIf { it > 0 },
-                            artworkUrl = if (albumId > 0) {
-                                "content://media/external/audio/albumart/$albumId"
-                            } else {
-                                null
-                            },
+                            artworkUrl = EmbeddedArt.url(uriText, text(albumCol), albumId),
                             source = Source.LOCAL,
                             releaseDate = year.takeIf { it > 0 }?.toString(),
                             // MediaStore packs disc and track as disc * 1000 + track.
