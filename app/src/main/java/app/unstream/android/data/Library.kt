@@ -910,7 +910,6 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
                             stem.isNotEmpty() -> "" to stem
                             else -> "" to ""
                         }
-                        val albumId = long(albumIdCol)
                         val trackNumberRaw = long(trackCol).toInt()
                         val year = long(yearCol).toInt()
                         val track = Track(
@@ -919,7 +918,7 @@ class LibraryRepositoryImpl(context: Context) : LibraryRepository {
                             artists = listOf(artist),
                             album = text(albumCol)?.takeIf { it != "<unknown>" },
                             durationSec = (durationMs / 1000).toInt().takeIf { it > 0 },
-                            artworkUrl = EmbeddedArt.url(uriText, text(albumCol), albumId),
+                            artworkUrl = EmbeddedArt.url(uriText),
                             source = Source.LOCAL,
                             releaseDate = year.takeIf { it > 0 }?.toString(),
                             // MediaStore packs disc and track as disc * 1000 + track.

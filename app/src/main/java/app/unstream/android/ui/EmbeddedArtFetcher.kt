@@ -12,8 +12,6 @@ import coil.fetch.Fetcher
 import coil.fetch.SourceResult
 import coil.request.Options
 import okio.Buffer
-import okio.buffer
-import okio.source
 
 /** Loads the cover stored inside an audio file. */
 class EmbeddedArtFetcher(
@@ -32,14 +30,7 @@ class EmbeddedArtFetcher(
         } finally {
             retriever.release()
         }
-        val source = if (picture != null) {
-            Buffer().write(picture)
-        } else {
-            val album = data.getQueryParameter(EmbeddedArt.PARAM_ALBUM)
-                ?: error("No embedded cover")
-            requireNotNull(context.contentResolver.openInputStream(Uri.parse(album)))
-                .source().buffer()
-        }
+        val source = Buffer().write(picture ?: error("No embedded cover"))
         return SourceResult(ImageSource(source, context), null, DataSource.DISK)
     }
 
